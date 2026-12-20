@@ -481,3 +481,39 @@ test('DB URL: placeholder words in a real password do not hide it; config symlin
   res = run(root, { today: TODAY });
   assert.ok(res.items.some((i) => /target is empty/.test(i.message)));
 });
+
+test('RLS: schema kept outside migrations/ is checked; Supabase with no SQL blocks as unchecked', () => {
+  // One schema file, no migrations folder (the case that used to pass silently).
+  const single = tmp();
+  write(single, 'supabase/esquema.sql', 'create table notas (id uuid primary key, user_id uuid);\n');
+  write(single, 'supabase/tests/rls.test.sql', 'create table scratch (id int);\n');
+  let res = run(single, { today: TODAY });
+  const noRls = res.items.filter((i) => i.check === 'SG-DB-NO-RLS');
+  assert.deepStrictEqual(noRls.map((i) => i.file), ['supabase/esquema.sql']);
+  assert.match(noRls[0].message, /public\.notas/);
+
+  // Declarative schemas next to migrations: both read, migrations first.
+  const both = tmp();
+  write(both, 'supabase/migrations/001.sql', 'create table a (id int);\n');
+  write(both, 'supabase/schemas/a.sql', 'create table a (id int);\nalter table a enable row level security;\n');
+  assert.deepStrictEqual(checks(run(both, { today: TODAY })), []);
+
+  // Supabase in use, schema not in the repo: nothing was checked, so it blocks.
+  const dashOnly = tmp();
+  write(dashOnly, 'package.json', JSON.stringify({ dependencies: { '@supabase/supabase-js': '^2.0.0' } }));
+  res = run(dashOnly, { today: TODAY });
+  assert.deepStrictEqual(checks(res), ['SG-DB-UNCHECKED']);
+  const emptyDir = tmp();
+  write(emptyDir, 'supabase/config.toml', '[api]\n');
+  assert.deepStrictEqual(checks(run(emptyDir, { today: TODAY })), ['SG-DB-UNCHECKED']);
+
+  // supabase/ itself symlinked outside the repository: refused, not followed.
+  const outside = tmp(); write(outside, 'x.sql', 'create table hidden (id int);\n');
+  const linked = tmp(); fs.symlinkSync(outside, path.join(linked, 'supabase'));
+  res = run(linked, { today: TODAY });
+  assert.deepStrictEqual(checks(res), ['SG-DB-NO-RLS']);
+  assert.match(res.items.find((i) => i.check === 'SG-DB-NO-RLS').message, /symlink pointing outside/);
+
+  // No Supabase at all: no DB item.
+  assert.deepStrictEqual(checks(run(tmp(), { today: TODAY })), []);
+});

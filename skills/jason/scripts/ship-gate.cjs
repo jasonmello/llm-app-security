@@ -401,18 +401,61 @@ function checkEnvTracked(ctx) {
   }
 }
 
-// Supabase migrations (heuristic; the db-rules job querying pg_class after
+// Every .sql under supabase/ (migrations first, in file order, then the rest:
+// declarative schemas, single-file schema dumps). pgTAP tests, edge functions
+// and CLI state are not schema.
+const SUPABASE_NOT_SCHEMA = new Set(['tests', 'functions', '.temp', '.branches']);
+const SUPABASE_CLIENT_DEPS = ['@supabase/supabase-js', '@supabase/ssr', '@supabase/auth-helpers-nextjs'];
+function supabaseSqlFiles(root, items) {
+  const base = path.join(root, 'supabase');
+  const out = [];
+  const stack = [base];
+  while (stack.length) {
+    const dir = stack.pop();
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    for (const e of entries) {
+      const p = path.join(dir, e.name);
+      const r = rel(root, p);
+      if (dir === base && SUPABASE_NOT_SCHEMA.has(e.name)) continue;
+      let isDir = e.isDirectory(); let isFile = e.isFile();
+      if (e.isSymbolicLink()) {
+        if (!insideRepo(root, p)) {
+          let target = null; try { target = fs.statSync(p); } catch { /* dangling */ }
+          if (r.endsWith('.sql') || (target && target.isDirectory())) items.push({ check: 'SG-DB-NO-RLS', level: 'block', file: r, message: `${r} is a symlink pointing outside the repository: unchecked`, fix: 'Keep the schema inside the repository' });
+          continue;
+        }
+        try { const st = fs.statSync(p); isDir = st.isDirectory(); isFile = st.isFile(); } catch { continue; }
+      }
+      if (isDir) stack.push(p);
+      else if (isFile && e.name.endsWith('.sql')) out.push(r);
+    }
+  }
+  const mig = (r) => r.startsWith('supabase/migrations/');
+  return [...out.filter(mig).sort(), ...out.filter((r) => !mig(r)).sort()];
+}
+
+// Supabase schema (heuristic; the db-rules job querying pg_class after
 // `supabase db start` is the authoritative check).
 function checkRls(ctx) {
   const { root, items, config } = ctx;
-  const dir = path.join(root, 'supabase', 'migrations');
-  if (!fs.existsSync(dir)) return;
-  if (!insideRepo(root, dir)) {
-    items.push({ check: 'SG-DB-NO-RLS', level: 'block', file: 'supabase/migrations', message: 'migrations folder is a symlink pointing outside the repository: unchecked', fix: 'Keep migrations inside the repository' });
+  const hasDir = fs.existsSync(path.join(root, 'supabase'));
+  const pj = readJson(root, 'package.json');
+  const dep = !pj.__error && [pj.dependencies, pj.devDependencies].some((d) => isObject(d) && SUPABASE_CLIENT_DEPS.some((n) => n in d));
+  if (!hasDir && !dep) return;
+  if (hasDir && !insideRepo(root, path.join(root, 'supabase'))) {
+    items.push({ check: 'SG-DB-NO-RLS', level: 'block', file: 'supabase', message: 'supabase/ is a symlink pointing outside the repository: unchecked', fix: 'Keep the schema inside the repository' });
     return;
   }
-  let files;
-  try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort(); } catch { return; }
+  const files = hasDir ? supabaseSqlFiles(root, items) : [];
+  if (!files.length) {
+    if (!items.some((i) => i.check === 'SG-DB-NO-RLS')) {
+      items.push({ check: 'SG-DB-UNCHECKED', level: 'block', file: hasDir ? 'supabase' : 'package.json',
+        message: 'the app uses Supabase but no .sql schema was found under supabase/: RLS and policies were not checked',
+        fix: 'Commit the schema (supabase db dump --schema public -f supabase/schema.sql, or migrations), or waive with the dashboard check done by a named owner' });
+    }
+    return;
+  }
   const publicTables = new Set((Array.isArray(config.public_tables) ? config.public_tables : []).filter((t) => typeof t === 'string').map((t) => t.toLowerCase()));
   const ID = String.raw`(?:"(?:[^"]|""){1,128}"|[A-Za-z_][A-Za-z0-9_$]{0,127})`;
   const QNAME = String.raw`(?:(${ID})\.)?(${ID})`;
@@ -422,11 +465,11 @@ function checkRls(ctx) {
   const src = new Map();
   const create = (name, f) => { rls.set(name, false); src.set(name, f); };
   for (const f of files) {
-    const fp = path.join(dir, f);
+    const fp = path.join(root, f);
     const read = insideRepo(root, fp) ? readText(fp, 200 * 1024 * 1024) : { text: null, why: 'symlink outside the repository' };
     if (read.text === null) {
-      items.push({ check: 'SG-DB-NO-RLS', level: 'block', file: `supabase/migrations/${f}`,
-        message: `migration could not be read (${read.why}): its tables and policies are unchecked`, fix: 'Make the migration a readable UTF-8 SQL file inside the repo' });
+      items.push({ check: 'SG-DB-NO-RLS', level: 'block', file: f,
+        message: `schema file could not be read (${read.why}): its tables and policies are unchecked`, fix: 'Make it a readable UTF-8 SQL file inside the repo' });
       continue;
     }
     const { code, noStrings } = lexSql(read.text);
@@ -446,7 +489,7 @@ function checkRls(ctx) {
         const authOnly = /^(auth\.role\(\) ?= ?'authenticated'(::text)?|auth\.uid\(\) is not null|\(?select auth\.uid\(\)\)? is not null)$/.test(expr);
         if (!everyone && !authOnly) continue;
         if (isSelect && publicTables.has(table)) continue;
-        items.push({ check: 'SG-DB-OPEN-POLICY', level: 'block', file: `supabase/migrations/${f}`, target: table,
+        items.push({ check: 'SG-DB-OPEN-POLICY', level: 'block', file: f, target: table,
           message: `policy open to ${authOnly ? 'any signed-in user (anyone, with open signup)' : 'everyone'} on ${table}: ${stmt.slice(0, 120)}`,
           fix: isSelect
             ? `Scope it with auth.uid() or a membership check, or if ${table} is public by design list it in .jason/gate.json → public_tables`
@@ -489,7 +532,7 @@ function checkRls(ctx) {
         const name = norm(m[3]);
         if (publicTables.has(name)) continue;
         if (!m[1] && /security_invoker ?= ?(true|on|1)/i.test(m[4] || '')) continue;
-        items.push({ check: 'SG-DB-NO-RLS', level: 'block', file: `supabase/migrations/${f}`, target: name,
+        items.push({ check: 'SG-DB-NO-RLS', level: 'block', file: f, target: name,
           message: m[1]
             ? `materialized view public.${name} has no RLS: anon and authenticated can read all of it unless select is revoked`
             : `view public.${name} runs as its owner and ignores RLS on the tables it reads`,
@@ -501,8 +544,8 @@ function checkRls(ctx) {
   }
   for (const [name, on] of rls) {
     if (!on) {
-      items.push({ check: 'SG-DB-NO-RLS', level: 'block', file: `supabase/migrations/${src.get(name)}`, target: name,
-        message: `public.${name} has no RLS after all migrations: anyone with the anon key can read and write it`,
+      items.push({ check: 'SG-DB-NO-RLS', level: 'block', file: src.get(name), target: name,
+        message: `public.${name} has no RLS after all migrations and schema files: anyone with the anon key can read and write it`,
         fix: `alter table public.${name} enable row level security; plus owner policies on auth.uid()` });
     }
   }
