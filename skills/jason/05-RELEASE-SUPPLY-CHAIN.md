@@ -34,6 +34,13 @@ user before enabling repository settings.
   `npm view <pkg> time.created maintainers repository scripts`.
 - Consider `npm config set ignore-scripts true` for installs in CI where
   scripts are not needed.
+- Downloaded binaries and tools (CI installers, release archives, mirrors):
+  check the SHA-256 against a value published through a **different**
+  channel than the download (signed release, official site), compare the
+  whole hash, and never use MD5 or SHA-1 for this. A signature (Sigstore,
+  GPG, GitHub artifact attestation) is stronger: it also proves who
+  published. A matching hash proves the file is the published one, not that
+  it is safe. Prefer signed package repositories to `curl | sh`.
 
 ## 3. CI
 
@@ -52,4 +59,9 @@ osv-scanner, add `npm audit --omit=dev --audit-level=high` to its
 - [ ] Rate limits on auth and LLM endpoints.
 - [ ] Backups exist and a restore was tested.
 - [ ] Honeytokens (if any) excluded from production builds and inventory up to date.
-- [ ] Someone receives alerts (canary email, error tracker, uptime).
+- [ ] Someone receives alerts (canary email, error tracker, uptime), from a
+      monitor that does not run on the same server it watches.
+- [ ] Releases others download publish SHA-256 checksums or provenance
+      (`npm publish --provenance`, GitHub artifact attestations).
+- [ ] Containers publish no internal ports (database, cache, dashboard) to
+      the internet (02 §9 "Published container ports").

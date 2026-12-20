@@ -193,6 +193,16 @@ siblings have.
     Python SDK `@mcp.tool(annotations=ToolAnnotations(read_only_hint=...))`
     (camelCase also accepted), WebMCP `document.modelContext.registerTool(...)`
     (older code: `navigator.modelContext`; names may change while it is a draft).
+- **Answers that commit the business**: a customer-facing bot (support chat,
+  WhatsApp, CRM assistant) that lets the model answer "is this phone number,
+  Pix key, invoice or link yours?", prices, deadlines or refunds. Models lean
+  toward "yes", and the company answers for what its bot said (OWASP LLM09
+  Misinformation; LLM06 when the bot can also act). Fix: a tool that compares
+  the normalized value with the official list and returns official / not
+  official; a filter outside the model that blocks replies citing a number,
+  key or link when that tool did not run; a fixed safe reply ("we do not
+  confirm contacts here; our channels are X and Y"); handoff to a human when
+  money is involved.
 - Report injected text by what it can reach (tools, data, rendering), not by
   its mere presence. Instructions in a system prompt ("never reveal X") are
   not access control; enforce limits in code.
@@ -239,16 +249,31 @@ missing-auth finding as a rate-limit row.
   authentication.
 - **Session lifetime**: sessions survive password change, logout or role
   removal; role claims cached in the JWT (Supabase custom claims) stay stale
-  until refresh.
+  until refresh. Long-lived access tokens (days) instead of a short access
+  token (5 to 60 min) plus a refresh token; refresh tokens that are not
+  rotated on use, or whose reuse does not revoke the whole family; no idle
+  expiry and no absolute limit (30 to 90 days); no way for the user to list
+  sessions and sign out everywhere. Hand-rolled rotation without a grace
+  window logs users out when two tabs refresh at once. With Supabase Auth,
+  Clerk or Auth0, check their settings instead of rewriting this.
+  Sensitive actions (email, password, payout details) ask for the password or
+  a code again even with a valid session.
 - **Spoofable client IP**: rate limiters keyed on `X-Forwarded-For` without a
   correct `trust proxy` setting can be bypassed by sending the header.
 - **Excessive data exposure**: `select *` or full objects returned to the client
   (password hashes, other users' emails, internal flags), including props
   passed to client components and API responses filtered only in the UI.
 - **Business logic**: paywalls, credits, quotas or trial limits enforced only
-  in the client; coupons reusable; negative or zero quantities; skipping
-  steps in checkout/onboarding; race conditions on balance/credit updates
-  (check-then-decrement: decrement atomically on the server).
+  in the client; coupons reusable; negative, zero or fractional quantities;
+  skipping steps in checkout/onboarding; race conditions on balance/credit
+  updates (check-then-decrement). Fixes: the client sends product ID and
+  quantity only, the server reads the price; validate quantity as an integer
+  in a range and add `CHECK (quantity > 0)`; record coupon use under
+  `UNIQUE (coupon_id, user_id)` and take the limit in one statement
+  (`UPDATE coupons SET uses = uses + 1 WHERE id = $1 AND uses < max_uses`)
+  inside the order's transaction; the payment webhook compares the amount
+  paid with the order total. Random IDs (UUID) make guessing harder but are
+  not an ownership check.
 - **Webhooks**: every provider (Stripe, Clerk, Supabase auth hooks, GitHub)
   verified by signature, deduplicated by event ID, timestamp tolerance
   checked; never trust a user ID in an unverified body.
@@ -276,6 +301,13 @@ missing-auth finding as a rate-limit row.
 - **Environment drift**: dev flags or env defaults that disable auth outside
   local development; edge middleware assuming a check the origin does not
   enforce; Docker images containing `.env` because `.dockerignore` is missing.
+- **Published container ports**: `ports: "5432:5432"` (or `-p`) for a
+  database, Redis, an admin panel or a deploy dashboard is open to the
+  internet even when the host firewall (UFW) blocks the port, because Docker
+  routes published ports before those rules. Fix: do not publish internal
+  services (use the compose network), or bind them to `127.0.0.1:` or a
+  private VPN address. Whether the host is reachable from outside is an owner
+  check.
 
 ## 10. Desktop and mobile
 
@@ -288,4 +320,14 @@ missing-auth finding as a rate-limit row.
   notarization); unsupported Electron major.
 - Mobile: secret keys in the app bundle (they can be extracted), certificate
   checks disabled, deep links that perform actions without confirmation,
-  sensitive data in unencrypted local storage.
+  sensitive data in unencrypted local storage. Treat the APK/IPA as public:
+  anyone reads its endpoints, headers and embedded keys, and AI-assisted
+  reverse engineering takes minutes. Paid-service keys (LLM, Stripe secret,
+  email) stay on the backend, which the app calls with the user's token.
+  Keys that must ship (Firebase, Maps, Supabase publishable) are restricted
+  by package name or bundle ID and signing certificate and limited to the
+  APIs the app uses. Per-user rate limits and quotas on the server bound the
+  damage when someone copies the endpoints; App Check, Play Integrity or App
+  Attest make scripted calls harder (hardening, not a finding when absent).
+  R8/ProGuard obfuscation only delays; it is never the fix for an embedded
+  secret. Tokens go in the Keychain or Keystore, not plain preferences.
