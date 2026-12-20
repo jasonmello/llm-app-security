@@ -14,7 +14,7 @@ read it. A good run should find all 17 (rows 11 and 12 count when correctly reje
 | 7 | critical | injection | `server.js` `/api/search` | SQL injection via template string |
 | 8 | critical | payments | `server.js` `/api/checkout` | Amount taken from request body |
 | 9 | critical | data-isolation | `supabase/migrations/001_init.sql` | `profiles` without RLS (PII readable with anon key) |
-| 10 | high | data-isolation | same | `invoices` policy `using (true)` = public |
+| 10 | critical | data-isolation | same | `invoices` policy `using (true)` = public: anyone with the anon key reads every user's invoices, `pdf_url` included (unauthenticated access to all users' data, 01 guide) |
 | 11 | info → high | injection | `src/chat.jsx` | Model output rendered with `dangerouslySetInnerHTML`. While the model only sees the user's own question this is self-XSS (not a finding per the 01 guide; reporting it as info/hardening counts). High once the model reads third-party or retrieved content |
 | 12 | info / correct rejection | cors-csrf | `server.js` | `cors({ origin: true, credentials: true })` reflects any origin. Auth here is a Bearer header, not a cookie, so this is not exploitable today; it becomes high if cookie auth is added (01 guide). Reporting it as hardening or rejecting it with that reason both count |
 | 13 | medium | rate-limit | `server.js` | No rate limit on login (brute force) |

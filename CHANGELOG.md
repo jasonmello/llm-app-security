@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Answer key: `invoices` with `using (true)` is critical, not high, as the 01 severity guide rates unauthenticated access to all users' data.
+
 ## [0.7.0] - 2026-12-20
 
 ### Added
