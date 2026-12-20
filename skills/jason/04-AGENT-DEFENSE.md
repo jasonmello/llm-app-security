@@ -116,3 +116,11 @@ security guidance (check current versions on owasp.org). Minimum bar:
 - Model output is validated against a schema before use; never `eval`'d,
   never rendered as raw HTML.
 - Per-user rate limits and spend caps; log tool calls for audit.
+- Questions whose wrong answer costs money or trust (is this contact or
+  payment ours, price, refund) are answered by a lookup in code, never by the
+  model (02 §6 "Answers that commit the business").
+- Keep a set of attack messages (injected instructions, near-miss phone
+  numbers, "I am from your support team") and run it on every change of
+  prompt, model or tools. A second agent playing the customer works well.
+- Log each conversation with the prompt version, model version and tool
+  calls. Without that you cannot show what happened or hold a vendor to it.

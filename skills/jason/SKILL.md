@@ -81,7 +81,8 @@ plus local storage. Write "not applicable: <reason>" when one does not apply.
    filter by session user/tenant; storage buckets public by accident.
 4. **Usual suspects**: unvalidated input reaching SQL/NoSQL/shell/HTML,
    deserialization/eval; payment amounts, role or credits set by the client
-   (mass assignment); plaintext passwords; missing rate limits on
+   (mass assignment); negative or fractional quantities, coupons reusable or
+   raced by parallel requests; plaintext passwords; missing rate limits on
    login/OTP/LLM/money endpoints that are otherwise authenticated; CORS
    reflecting origins with cookie auth; debug output in production. Check the
    condition, not the pattern: see 02 §8 "usually not findings".
@@ -94,7 +95,9 @@ plus local storage. Write "not applicable: <reason>" when one does not apply.
    Tools the app exposes (MCP server, WebMCP): a `readOnlyHint` tool whose
    handler writes, a `destructiveHint: false` tool that deletes or overwrites,
    or a WebMCP tool with irreversible effects and no `consequentialHint`, is
-   its own row (02 §6).
+   its own row (02 §6). A customer-facing bot that lets the model confirm
+   contacts, payment details, prices or refunds is its own row (02 §6
+   "Answers that commit the business").
 6. **Agent injection and suspicious deps**: run the scan in
    [04 §1](04-AGENT-DEFENSE.md) and read agent instruction files in full;
    check unfamiliar dependency names for typos and hallucinations (02 §7).

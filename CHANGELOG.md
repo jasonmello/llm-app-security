@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Session lifetime (02 §9, 01 `session`): short access token plus a rotated
+  refresh token with reuse detection, idle and absolute limits, "sign out
+  everywhere", re-authentication for sensitive actions.
+- Business logic fixes (02 §9): integer positive quantities with a database
+  `CHECK`, coupon use under a `UNIQUE` constraint and an atomic limit, webhook
+  amount compared with the order. Matching acceptance criteria in 06 §4.
+- Customer-facing bots (02 §6, 04 §4, pre-deploy item 5): questions like "is
+  this number or payment ours?" answered by a lookup, not the model (OWASP
+  LLM09); attack-message regression set; logs with prompt and model version.
+- Mobile (02 §10): the app binary is public; restrict shipped keys by bundle
+  and signature, per-user quotas, App Check / Play Integrity / App Attest as
+  hardening, obfuscation is not a fix.
+- Published container ports bypass the host firewall (02 §9, 05 checklist).
+- Download integrity (05 §2): SHA-256 from a separate channel, signatures
+  preferred; release checklist asks for checksums or provenance.
+
 ### Changed
 - License changed from MIT to Apache 2.0, with a NOTICE file that redistributions must keep. Versions released before this change stay available under MIT.
 

@@ -95,6 +95,10 @@ them; tests encode them):
 - [ ] A non-admin cannot reach admin actions via the API, not just the UI.
 - [ ] Input is validated on the server (wrong type, too long, extra fields like `role`).
 - [ ] Prices, totals and permissions are computed on the server.
+- [ ] Quantity `-1`, `0` and `1.5` are rejected; one coupon sent 20 times in
+      parallel is applied once.
+- [ ] Password change and "sign out everywhere" revoke existing refresh
+      tokens; a reused refresh token revokes the session.
 - [ ] New tables/collections have access rules, tested with the public client;
       views use `security_invoker = true`; `security definer` functions are not
       executable by `anon` unless intended; storage buckets private with
