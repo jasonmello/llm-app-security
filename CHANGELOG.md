@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-20
+
 ### Fixed
 - `ship-gate.cjs` and `rls-guard.sh` read only `supabase/migrations/`, so a
   project that keeps its schema in one file (`supabase/schema.sql`) or in
@@ -14,6 +16,12 @@ All notable changes to this project are documented here. The format follows
   `functions/`, `.temp/` and `.branches/` skipped), and fail when the app uses
   Supabase but no schema SQL is in the repository (new `SG-DB-UNCHECKED`,
   waivable). `rls-guard.sh` prints how many files it read.
+
+**Upgrading:** a Supabase project whose schema is not in the repository now
+blocks the deploy (`SG-DB-UNCHECKED`) and fails `rls-guard.sh`, where it used
+to pass. Commit the schema (`supabase db dump --schema public -f
+supabase/schema.sql`) or add a waiver. Re-copy `scripts/ci/ship-gate.cjs` and
+`scripts/ci/rls-guard.sh` if you vendored them.
 
 ## [0.7.1] - 2026-12-20
 
@@ -232,6 +240,7 @@ First public release.
   with an answer key.
 - README in English, Portuguese (Brazil) and Spanish.
 
+[0.8.0]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.8.0
 [0.7.1]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.7.1
 [0.7.0]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.7.0
 [0.6.0]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.6.0
