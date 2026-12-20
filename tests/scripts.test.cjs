@@ -287,3 +287,30 @@ test('rls-guard follows a symlinked migrations folder', () => {
   assert.strictEqual(r.status, 1);
   assert.match(r.stdout, /public\.a has no RLS/);
 });
+
+test('rls-guard reads schema files outside migrations/ and fails when supabase/ has no SQL', () => {
+  const { spawnSync } = require('node:child_process');
+  const script = path.join(__dirname, '..', 'skills/jason/scripts/rls-guard.sh');
+  const single = fs.mkdtempSync(path.join(os.tmpdir(), 'rls-'));
+  fs.mkdirSync(path.join(single, 'supabase/tests'), { recursive: true });
+  fs.writeFileSync(path.join(single, 'supabase/esquema.sql'), 'create table notas (id uuid);\n');
+  fs.writeFileSync(path.join(single, 'supabase/tests/rls.test.sql'), 'create table scratch (id int);\n');
+  const r = spawnSync('bash', [script, single], { encoding: 'utf8' });
+  assert.strictEqual(r.status, 1);
+  assert.match(r.stdout, /public\.notas has no RLS/);
+  assert.doesNotMatch(r.stdout, /scratch/);
+  const both = fs.mkdtempSync(path.join(os.tmpdir(), 'rls-'));
+  fs.mkdirSync(path.join(both, 'supabase/migrations'), { recursive: true });
+  fs.mkdirSync(path.join(both, 'supabase/schemas'));
+  fs.writeFileSync(path.join(both, 'supabase/migrations/001.sql'), 'create table a (id int);\n');
+  fs.writeFileSync(path.join(both, 'supabase/schemas/a.sql'), 'create table a (id int);\nalter table a enable row level security;\n');
+  const b = spawnSync('bash', [script, both], { encoding: 'utf8' });
+  assert.strictEqual(b.status, 0);
+  assert.match(b.stdout, /1 public table\(s\) in 2 file\(s\)/);
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'rls-'));
+  fs.mkdirSync(path.join(empty, 'supabase'));
+  fs.writeFileSync(path.join(empty, 'supabase/config.toml'), '[api]\n');
+  const e = spawnSync('bash', [script, empty], { encoding: 'utf8' });
+  assert.strictEqual(e.status, 1);
+  assert.match(e.stdout, /not checked/);
+});

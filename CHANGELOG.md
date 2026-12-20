@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- `ship-gate.cjs` and `rls-guard.sh` read only `supabase/migrations/`, so a
+  project that keeps its schema in one file (`supabase/schema.sql`) or in
+  declarative schemas (`supabase/schemas/`) passed with nothing checked. Both
+  now read every `.sql` under `supabase/` (migrations first; `tests/`,
+  `functions/`, `.temp/` and `.branches/` skipped), and fail when the app uses
+  Supabase but no schema SQL is in the repository (new `SG-DB-UNCHECKED`,
+  waivable). `rls-guard.sh` prints how many files it read.
+
 ## [0.7.1] - 2026-12-20
 
 ### Fixed

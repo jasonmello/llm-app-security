@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# Heuristic RLS guard for Supabase migrations (no database needed).
-# Fails when a public table's final state after all migrations (in file order)
-# is "RLS off"; warns on policies using (true). Strips comments and $$ bodies,
+# Heuristic RLS guard for a Supabase schema (no database needed).
+# Reads every .sql under supabase/ (migrations first, in file order, then
+# declarative schemas or a single schema file; skips tests/, functions/,
+# .temp/, .branches/). Fails when a public table's final state is "RLS off",
+# and when supabase/ exists but holds no SQL (nothing was checked); warns on
+# policies using (true). Strips comments and $$ bodies,
 # handles quoted identifiers, ONLY, IF [NOT] EXISTS, unlogged/temp tables.
 # Ignores RLS statements inside string literals and tracks DROP TABLE.
 # Limits: no rename tracking; only the public schema (add schemas exposed
@@ -12,10 +15,19 @@
 # Usage: bash rls-guard.sh [repo-root]
 set -euo pipefail
 cd "${1:-.}"
-[ -d supabase/migrations ] || { echo "no supabase/migrations: skipped"; exit 0; }
-[ -n "$(find -L supabase/migrations/ -name '*.sql' -print -quit)" ] || { echo "no .sql migrations: skipped"; exit 0; }
+[ -d supabase ] || { echo "no supabase/ folder: skipped"; exit 0; }
+sql_files() {  # migrations first (file order), then every other schema file
+  find -L supabase/migrations/ -name '*.sql' -print0 2>/dev/null | sort -z
+  find -L supabase/ -path supabase/migrations -prune -o \
+    \( -path supabase/tests -o -path supabase/functions -o -path supabase/.temp -o -path supabase/.branches \) -prune -o \
+    -name '*.sql' -print0 | sort -z
+}
+[ -n "$(sql_files | tr -d '\0')" ] || {
+  echo "::error file=supabase::no .sql schema under supabase/: RLS not checked. Commit the schema (supabase db dump --schema public -f supabase/schema.sql) or remove this job"
+  exit 1
+}
 # Exit 1 on failure on every platform (GNU xargs turns a child's exit 1 into 123).
-if find -L supabase/migrations/ -name '*.sql' -print0 | sort -z | xargs -0 -r perl -0777 -e '
+if sql_files | xargs -0 -r perl -0777 -e '
   my $id = qr/(?:"(?:[^"]|"")+"|[A-Za-z_][A-Za-z0-9_\$]*)/;
   my (%rls, %src); my $fail = 0;
   sub norm { my $n = shift; $n =~ /^"/ ? substr($n,1,-1) =~ s/""/"/gr : lc $n }
@@ -41,9 +53,10 @@ if find -L supabase/migrations/ -name '*.sql' -print0 | sort -z | xargs -0 -r pe
       }
     }
   }
-  for (sort keys %rls) { next if $rls{$_}; print "::error file=$src{$_}::public.$_ has no RLS after all migrations\n"; $fail = 1 }
+  for (sort keys %rls) { next if $rls{$_}; print "::error file=$src{$_}::public.$_ has no RLS after all schema files\n"; $fail = 1 }
   my $n = scalar keys %rls;
-  print $n ? "OK: RLS enabled on all $n public table(s)\n" : "no public tables found in migrations\n" unless $fail;
+  my $files = scalar @ARGV;
+  print $n ? "OK: RLS enabled on all $n public table(s) in $files file(s)\n" : "no public tables found in $files SQL file(s)\n" unless $fail;
   exit $fail;
 '
 then exit 0; else exit 1; fi

@@ -53,7 +53,7 @@ Ready-to-copy workflow: [templates/pr-gates.yml](templates/pr-gates.yml)
   `.github/` yourself. On Team/Enterprise orgs, prefer **Require workflows to
   pass** (the workflow lives in a repo the PR cannot edit).
 - **CODEOWNERS on sensitive paths**: `.github/`, CI config,
-  `supabase/migrations/`, `firestore.rules`, auth code, `package.json`/lockfiles,
+  `supabase/` (migrations and schema files), `firestore.rules`, auth code, `package.json`/lockfiles,
   `AGENTS.md`/`CLAUDE.md`, and the deploy gate itself: `.jason/` (config,
   waivers) and `scripts/ci/`. Otherwise an agent PR can add a waiver or an
   edge-limiter declaration and turn its own required check green.
