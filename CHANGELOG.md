@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-20
+
 ### Fixed
 - Answer key: `invoices` with `using (true)` is critical, not high, as the 01 severity guide rates unauthenticated access to all users' data.
 
@@ -221,6 +223,7 @@ First public release.
   with an answer key.
 - README in English, Portuguese (Brazil) and Spanish.
 
+[0.7.1]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.7.1
 [0.7.0]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.7.0
 [0.6.0]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.6.0
 [0.5.0]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.5.0
