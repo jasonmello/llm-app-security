@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 - License changed from MIT to Apache 2.0, with a NOTICE file that redistributions must keep. Versions released before this change stay available under MIT.
+- Contributor docs: `AGENTS.md` (map for coding agents, with `CLAUDE.md` importing it), `DESIGN.md` (voice, output formats, visual assets) and a test that fails when either cites a path or npm script that no longer exists.
 
 ## [0.6.0] - 2026-11-15
 
