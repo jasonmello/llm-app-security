@@ -44,7 +44,8 @@ user's language. Best moment: before the first deploy; then before each one.
 **Start with the ship-gate** (command in "Scripts"; read-only, runs no target
 code). Its blockers are deterministic and decide the verdict on their own
 (do not deploy). Report each one in the table; its severity still follows the
-01 guide (a blocked missing rate limit is still medium).
+01 guide (a blocked missing rate limit is still medium). Copy its
+"Not checked" list into "What I did not check": a PASS covers only what it read.
 
 Read-only: no files changed (not even `security/`) unless asked. Allowed:
 read-only local commands (grep, find, git log -p, and this skill's own

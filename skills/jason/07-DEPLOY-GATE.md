@@ -40,20 +40,28 @@ contexts like any other sensitive file.
 | Check | Blocks when |
 |---|---|
 | `SG-SECRET-PUBLIC-ENV` | a secret-type variable has a public prefix (`NEXT_PUBLIC_`, `VITE_`, `EXPO_PUBLIC_`…) in an env file, or client code reads one |
-| `SG-SECRET-VALUE` | a real-looking live secret (Stripe live, Supabase `sb_secret_`/`service_role` JWT, OpenAI, Anthropic, AWS, GitHub, private key, DB URL with password) is in any file, including build output when the gate runs after the build. Scans every file except dependency folders and real lockfiles (next to their manifest, outside public/build folders); UTF-16 and NUL-padded files are decoded, not skipped. Skipped: values that are themselves placeholders (`EXAMPLE`, `NOTREAL`…; words elsewhere on the line do not count), honeytoken values registered by hash in `.jason/gate.json`, local-dev DB URLs (localhost, docker service names, `postgres:postgres`) and the public Supabase CLI demo key. **Cannot be waived: rotate it.** |
+| `SG-SECRET-VALUE` | a real-looking live secret (Stripe live, Supabase `sb_secret_`/`service_role` JWT, Stripe webhook, OpenAI, Anthropic, AWS, GitHub, GitLab, Slack, npm, Hugging Face, SendGrid, private key, DB URL with password) is in any file, including build output when the gate runs after the build. Scans every file except dependency folders and real lockfiles (next to their manifest, outside public/build folders); UTF-16 and NUL-padded files are decoded, not skipped. Skipped: values that are themselves placeholders (`EXAMPLE`, `NOTREAL`…; words elsewhere on the line do not count), honeytoken values registered by hash in `.jason/gate.json`, local-dev DB URLs (localhost, docker service names, `postgres:postgres`) and the public Supabase CLI demo key. A `.env` file that git confirms is ignored is a warning on a developer's machine (that is where a local key belongs) and still a block in CI or inside a build or public folder. **Cannot be waived: rotate it.** |
 | `SG-ENV-COMMITTED` | a real `.env` file is tracked by git (warning when the folder is not a git repo and `.env` is not ignored) |
-| `SG-DB-NO-RLS` | a public Supabase table has RLS off after all schema SQL: every `.sql` under `supabase/` except `tests/`, `functions/`, `.temp/` and `.branches/`, migrations first in file order, then declarative schemas or a single schema file (tracked through renames, `SET SCHEMA`, multi-table `DROP`, multi-action `ALTER`, `SELECT INTO`; text inside strings and comments never counts), a public view lacks `security_invoker = true`, a materialized view is public, or a schema file cannot be read or is a symlink pointing outside the repository |
-| `SG-DB-UNCHECKED` | the app uses Supabase (a `supabase/` folder, or `@supabase/supabase-js`, `@supabase/ssr` or `@supabase/auth-helpers-nextjs` in `package.json`) but no `.sql` schema was found under `supabase/`: nothing was checked, so a PASS would mean nothing. Commit the schema (`supabase db dump --schema public -f supabase/schema.sql`) or waive it after a named owner checks RLS in the dashboard |
-| `SG-DB-OPEN-POLICY` | a Supabase policy is `using (true)` / `with check (true)`, or only requires a signed-in user (`auth.role() = 'authenticated'`, `auth.uid() is not null`): with open signup that is anyone. SELECT-only on a table listed in `public_tables` is allowed |
-| `SG-DB-OPEN-RULES` | Firebase rules `if true` or with no condition at all (`allow read, write;`), test-mode `request.time < timestamp.date(...)`, or Realtime Database `".read"/".write": true` |
-| `SG-RATE-LIMIT` | auth (login, signup, OTP, reset…) or LLM endpoints exist (including routes that call an LLM through a helper module) and no rate limiter is imported or called, and none is declared in `.jason/gate.json` (`rate_limit.where`, narrowed by `covers`). One item per route, so a waiver can target one. A comment saying "TODO rate limit" does not count |
+| `SG-DB-NO-RLS` | a public Supabase table has RLS off after all schema SQL: every `.sql` under `supabase/` (at the root or nested in a monorepo) except `tests/`, `functions/`, `.temp/` and `.branches/`. Schema files are read first and migrations last, in file order, so a stale schema file cannot hide what a migration did (tracked through renames, `SET SCHEMA`, multi-table `DROP`, multi-action `ALTER`, `SELECT INTO`, `DO` blocks; text inside strings and comments never counts), a public view lacks `security_invoker = true`, a materialized view is public, or a schema file cannot be read or is a symlink pointing outside the repository |
+| `SG-DB-UNCHECKED` | the app uses Supabase (a `supabase/` folder, or a Supabase client in any `package.json`, `requirements.txt`, `pyproject.toml`, `Pipfile`, `pubspec.yaml`, `Package.swift`, Gradle or `.csproj` file) but no `.sql` schema was found under `supabase/`: nothing was checked, so a PASS would mean nothing. Commit the schema (`supabase db dump --schema public -f supabase/schema.sql`) or waive it after a named owner checks RLS in the dashboard |
+| `SG-DB-OPEN-POLICY` | a Supabase policy is `using (true)` / `with check (true)`, or only requires a signed-in user (`auth.role() = 'authenticated'`, `auth.uid() is not null`): with open signup that is anyone. Policies dropped or fixed by a later migration do not count. SELECT-only on a table listed in `public_tables` is allowed |
+| `SG-DB-PUBLIC-BUCKET` | a migration or `supabase/config.toml` leaves a storage bucket public and it is not listed in `public_buckets` |
+| `SG-DB-OPEN-RULES` | Firebase rules `if true` (also as one side of an `\|\|`) or with no condition at all (`allow read, write;`), test-mode `request.time < timestamp.date(...)`, Realtime Database `".read"/".write": true`, or a write, update or delete that only checks for a signed-in user (warning for reads and creates) |
+| `SG-RATE-LIMIT` | auth (login, signup, OTP, reset…) or LLM endpoints exist (including routes that call an LLM through a helper module) and no rate limiter is imported or called, and none is declared in `.jason/gate.json` (`rate_limit.where`, narrowed by `covers`). Reads JS/TS, Python (Flask, FastAPI, Django), Go, PHP (Laravel, Symfony), Java and Kotlin (Spring, Ktor), C# (ASP.NET) and Ruby (Rails). One item per route, so a waiver can target one. A comment saying "TODO rate limit" does not count |
 | `SG-FINDING` | `security/findings.json` (local) or `.jason/findings.json` (committed, private repos) has a confirmed critical or high finding |
+| `SG-FINDINGS` | the findings file exists but is not valid JSON or has no `findings` array |
+| `SG-NOTHING-CHECKED` | the folder has no readable text file: usually the wrong path |
 | `SG-CONFIG` / `SG-WAIVERS` | the gate's own inputs are invalid: placeholder `rate_limit.where`, a waiver with a placeholder or bot owner, a bad or expired date |
 
 Limits, stated plainly: the rate-limit check is a heuristic (it detects that a
 limiter exists, not that it covers every route); missing auth on a route, IDOR
 and business logic need the audit (layer 2). A PASS means "no deterministic
 blockers", not "secure".
+
+The output ends with **Checked** and **Not checked** lists (`checked` and
+`not_checked` in `--json`): how many files each rule read, code in languages no
+rule reads (Swift, Dart, Rust, C++, GDScript…: scanned for secrets only), and
+databases without a rule. Report the second list to the user with the result.
 
 ## Setup (do this before the first deploy)
 
@@ -97,6 +105,7 @@ you fill it in):
 - `ignore_paths`: fixtures, docs. Skipped by every check except secret
   scanning, where hits become warnings, so nothing leaks silently.
 - `public_tables`: tables and views public by design.
+- `public_buckets`: storage buckets public by design (avatars, site images).
 - `rate_limit.where`: the limiter at the edge (Cloudflare, API gateway…); a
   placeholder or empty value blocks. `covers`: path fragments of the routes it
   protects. Without `covers`, every route is assumed covered and each is

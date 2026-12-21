@@ -28,6 +28,8 @@ function write(root, rel, text) {
   fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
   fs.writeFileSync(path.join(root, rel), text);
 }
+const app = (files) => { const root = tmp(); for (const [f, t] of Object.entries(files)) write(root, f, t); return root; };
+const blocked = (files) => checks(run(app(files), { today: TODAY }));
 const checks = (res) => res.items.filter((i) => i.level === 'block' && !i.waived).map((i) => i.check);
 
 // A corrected copy of the example app: same features, blockers fixed.
@@ -492,10 +494,10 @@ test('RLS: schema kept outside migrations/ is checked; Supabase with no SQL bloc
   assert.deepStrictEqual(noRls.map((i) => i.file), ['supabase/esquema.sql']);
   assert.match(noRls[0].message, /public\.notas/);
 
-  // Declarative schemas next to migrations: both read, migrations first.
+  // Schema files next to migrations: both read, and migrations have the last word.
   const both = tmp();
-  write(both, 'supabase/migrations/001.sql', 'create table a (id int);\n');
-  write(both, 'supabase/schemas/a.sql', 'create table a (id int);\nalter table a enable row level security;\n');
+  write(both, 'supabase/schemas/a.sql', 'create table a (id int);\ncreate table b (id int);\n');
+  write(both, 'supabase/migrations/001.sql', 'create table a (id int);\nalter table a enable row level security;\nalter table b enable row level security;\n');
   assert.deepStrictEqual(checks(run(both, { today: TODAY })), []);
 
   // Supabase in use, schema not in the repo: nothing was checked, so it blocks.
@@ -515,5 +517,146 @@ test('RLS: schema kept outside migrations/ is checked; Supabase with no SQL bloc
   assert.match(res.items.find((i) => i.check === 'SG-DB-NO-RLS').message, /symlink pointing outside/);
 
   // No Supabase at all: no DB item.
-  assert.deepStrictEqual(checks(run(tmp(), { today: TODAY })), []);
+  assert.deepStrictEqual(checks(run(app({ 'a.js': '1;' }), { today: TODAY })), []);
+});
+
+const CT = 'create table a (id int);\n';
+const RLS = 'alter table a enable row level security;\n';
+const M = 'supabase/migrations/';
+
+test('RLS: a stale schema file never hides what the migrations do', () => {
+  const off = 'alter table a disable row level security;\n';
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: CT + RLS, [`${M}2.sql`]: off, 'supabase/schema.sql': CT + RLS }), ['SG-DB-NO-RLS']);
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: CT, 'supabase/schemas/a.sql': CT + RLS }), ['SG-DB-NO-RLS']);
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: 'create table if not exists a (id int);', 'supabase/schema.sql': CT + RLS }), ['SG-DB-NO-RLS']);
+  // Repeating "if not exists" inside the migrations changes nothing.
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: CT + RLS, [`${M}2.sql`]: 'create table if not exists a (id int);' }), []);
+  // Split schema files: the RLS file may sort before the tables file.
+  assert.deepStrictEqual(blocked({ 'supabase/schemas/rls.sql': RLS, 'supabase/schemas/tables.sql': CT }), []);
+});
+
+test('RLS: DDL inside DO blocks counts, function bodies do not', () => {
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: 'do $$ begin if true then create table a (id int); end if; end $$;' }), ['SG-DB-NO-RLS']);
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: `do language plpgsql $x$ begin ${CT} ${RLS} end $x$;` }), []);
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: `create function f() returns void language plpgsql as $$ begin ${CT} end $$;` }), []);
+});
+
+test('Supabase projects are found anywhere in a monorepo and in other languages', () => {
+  const res = run(app({ 'apps/web/supabase/migrations/1.sql': CT, 'apps/api/supabase/migrations/1.sql': CT + RLS }), { today: TODAY });
+  assert.deepStrictEqual(res.items.map((i) => [i.check, i.file]), [['SG-DB-NO-RLS', 'apps/web/supabase/migrations/1.sql']]);
+  for (const [f, t] of [['requirements.txt', 'supabase==2.0\n'], ['pyproject.toml', 'dependencies = [\n  "supabase>=2",\n]\n'], ['pubspec.yaml', 'dependencies:\n  supabase_flutter: ^2.0.0\n'],
+    ['Package.swift', '.package(url: "https://github.com/supabase/supabase-swift", from: "2.0.0")'], ['apps/web/package.json', '{"dependencies":{"@supabase/ssr":"1"}}']]) {
+    assert.deepStrictEqual(blocked({ [f]: t }), ['SG-DB-UNCHECKED'], f);
+  }
+  // A client in one package, the schema in another: checked, no complaint.
+  assert.deepStrictEqual(blocked({ 'apps/web/package.json': '{"dependencies":{"@supabase/ssr":"1"}}', 'packages/db/supabase/migrations/1.sql': CT + RLS }), []);
+  // A folder of client helpers named supabase is not a project.
+  assert.deepStrictEqual(blocked({ 'src/lib/supabase/client.ts': 'export {}' }), []);
+  // ignore_paths applies to a nested project.
+  assert.deepStrictEqual(blocked({ 'demo/supabase/migrations/1.sql': CT, '.jason/gate.json': '{"ignore_paths":["demo"]}' }), []);
+});
+
+test('policies and views fixed by a later migration stop blocking', () => {
+  const open = `${CT}${RLS}create policy "p" on a for select using (true);\n`;
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: open }), ['SG-DB-OPEN-POLICY']);
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: open, [`${M}2.sql`]: 'drop policy if exists "p" on public.a;' }), []);
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: open, [`${M}2.sql`]: 'drop policy "other" on a;' }), ['SG-DB-OPEN-POLICY']);
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: open, [`${M}2.sql`]: 'alter policy "p" on a using (auth.uid() = id);' }), []);
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: `${CT}${RLS}create policy p on a for update using (auth.uid() = id);`, [`${M}2.sql`]: 'alter policy p on a using (true);' }), ['SG-DB-OPEN-POLICY']);
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: 'create view v as select 1;' }), ['SG-DB-NO-RLS']);
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: 'create view v as select 1;', [`${M}2.sql`]: 'drop view if exists v;' }), []);
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: 'create view v as select 1;', [`${M}2.sql`]: 'alter view v set (security_invoker = true);' }), []);
+});
+
+test('public storage buckets block unless listed in public_buckets', () => {
+  const ins = (v) => `insert into storage.buckets (id, name, public) values ('avatars', 'avatars', false), ('invoices', 'a, (b)', ${v}) on conflict (id) do nothing;`;
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: ins('true') }), ['SG-DB-PUBLIC-BUCKET']);
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: ins('false') }), []);
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: ins('true'), [`${M}2.sql`]: "update storage.buckets set public = false where id = 'invoices';" }), []);
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: ins('false'), [`${M}2.sql`]: "update storage.buckets set public = true where id = 'invoices';" }), ['SG-DB-PUBLIC-BUCKET']);
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: ins('true'), '.jason/gate.json': '{"public_buckets":["invoices"]}' }), []);
+  assert.deepStrictEqual(blocked({ [`${M}1.sql`]: CT + RLS, 'supabase/config.toml': '[storage.buckets.docs]\npublic = true\n' }), ['SG-DB-PUBLIC-BUCKET']);
+});
+
+test('Firebase: any signed-in user, and conditions that are always true', () => {
+  const fs1 = (rule) => run(app({ 'firestore.rules': `service cloud.firestore { match /databases/{d}/documents {\n function signedIn() { return request.auth != null; }\n match /{x=**} { ${rule} } } }` }), { today: TODAY }).items.map((i) => `${i.level}:${i.check}`);
+  const B = ['block:SG-DB-OPEN-RULES'];
+  const W = ['warn:SG-DB-OPEN-RULES'];
+  assert.deepStrictEqual(fs1('allow read, write: if request.auth != null;'), B);
+  assert.deepStrictEqual(fs1('allow update: if (request.auth.uid != null);'), B);
+  assert.deepStrictEqual(fs1('allow write: if signedIn();'), B);
+  assert.deepStrictEqual(fs1('allow read: if true || request.auth != null;'), B);
+  assert.deepStrictEqual(fs1('allow write: if request.auth != null || true;'), B);
+  assert.deepStrictEqual(fs1('allow read: if request.auth != null;'), W);
+  assert.deepStrictEqual(fs1('allow create: if request.auth != null;'), W);
+  assert.deepStrictEqual(fs1('allow write: if request.auth != null && request.auth.uid == x;'), []);
+  const rt = (o) => run(app({ 'database.rules.json': JSON.stringify({ rules: o }) }), { today: TODAY }).items.map((i) => `${i.level}:${i.check}`);
+  assert.deepStrictEqual(rt({ '.write': 'auth != null' }), B);
+  assert.deepStrictEqual(rt({ '.read': 'auth != null' }), W);
+  assert.deepStrictEqual(rt({ u: { $id: { '.write': 'auth != null && auth.uid === $id' } } }), []);
+});
+
+test('rate limit: login routes in Go, PHP, Java, C#, Django, Rails and Kotlin', () => {
+  const cases = {
+    go: ['main.go', 'package main\nfunc main(){ r := gin.Default(); r.POST("/login", login) }', '\nvar l = rate.NewLimiter(1, 5)\n'],
+    gohttp: ['web.go', 'package main\nfunc main(){ http.HandleFunc("/login", login) }', '\nimport "github.com/go-chi/httprate"\n'],
+    php: ['routes/api.php', "<?php Route::post('/login', [A::class,'login'])", "->middleware('throttle:5,1');"],
+    java: ['src/A.java', '@RestController class A { @PostMapping("/login") String l(){return "";} }', '\nimport io.github.bucket4j.Bucket;\n'],
+    cs: ['A.cs', 'app.MapPost("/login", () => 1);', '\nbuilder.Services.AddRateLimiter(o => {});\n'],
+    csattr: ['B.cs', '[HttpPost("login")] public int L() => 1;', '\n[EnableRateLimiting("x")]\n'],
+    django: ['urls.py', "urlpatterns = [path('login/', views.login)]", '\nfrom django_ratelimit.decorators import ratelimit\n'],
+    rails: ['config/routes.rb', "post 'login', to: 'sessions#create'", '\nrate_limit to: 5, within: 1.minute\n'],
+    ktor: ['App.kt', 'fun r() { routing { post("/login") { } } }', '\ninstall(RateLimit) { }\n'],
+  };
+  for (const [name, [file, code, limiter]] of Object.entries(cases)) {
+    assert.deepStrictEqual(blocked({ [file]: code }), ['SG-RATE-LIMIT'], name);
+    assert.deepStrictEqual(blocked({ [file]: code + limiter }), [], `${name} with limiter`);
+  }
+  // Not login routes of this app: an HTTP client call and a test file.
+  assert.deepStrictEqual(blocked({ 'c.go': 'package c\nfunc f(){ http.Post("https://x.test/login", "a", nil) }', 'a_test.go': 'package a\nfunc T(){ r.POST("/login", x) }' }), []);
+});
+
+test('secrets: Slack, GitLab, Hugging Face, npm, GitHub OAuth, SendGrid, Stripe webhook', () => {
+  const v = 'Zq9Rt2Lm8Vb4Nc7Xw1Ks5Hd3Pf6Gy0JuTe4Ry8Wa2Qs6Df';
+  const c = (n) => v.slice(0, n);
+  const tokens = [`xo${'xb'}-123456789012-123456789012-${c(24)}`, `gl${'pat'}-${c(20)}`, `h${'f'}_${c(34)}`, `np${'m'}_${c(36)}`, `gh${'o'}_${c(36)}`, `gh${'s'}_${c(36)}`,
+    `S${'G'}.${c(22)}.${c(43)}`, `wh${'sec'}_${c(32)}`];
+  for (const t of tokens) assert.deepStrictEqual(blocked({ 'a.gd': `var k = "${t}"` }), ['SG-SECRET-VALUE'], t.slice(0, 5));
+  for (const t of ['npm_config_registry', 'hf_model_name', `xo${'xb'}-your-token-here-placeholder`]) assert.deepStrictEqual(blocked({ 'a.sh': t }), [], t);
+  // In a git-ignored local .env these are a warning, not a block nobody can waive.
+  const root = app({ '.gitignore': '.env*\n', '.env.local': `STRIPE_WEBHOOK=${tokens[7]}\n`, 'a.js': '1;' });
+  require('node:child_process').execFileSync('git', ['init', '-q', root]);
+  assert.deepStrictEqual(run(root, { today: TODAY }).items.map((i) => `${i.level}:${i.check}`), ['warn:SG-SECRET-VALUE']);
+});
+
+test('the result says what was and was not checked; an empty folder never passes', () => {
+  assert.deepStrictEqual(checks(run(tmp(), { today: TODAY })), ['SG-NOTHING-CHECKED']);
+  const { format } = require('../skills/jason/scripts/ship-gate.cjs');
+  const res = run(app({ 'player.gd': 'extends Node', 'enemy.gd': 'extends Node' }), { today: TODAY });
+  assert.strictEqual(res.passed, true);
+  assert.match(res.checked.join('\n'), /secrets: 2 file/);
+  assert.match(res.not_checked.join('\n'), /2 \.gd/);
+  assert.match(format(res), /Not checked:[\s\S]*\.gd[\s\S]*Result: PASS/);
+});
+
+test('rls-guard.sh agrees with the gate on order, DO blocks and monorepos', () => {
+  const { spawnSync } = require('node:child_process');
+  const guard = (files) => spawnSync('bash', [path.join(__dirname, '..', 'skills/jason/scripts/rls-guard.sh'), app(files)], { encoding: 'utf8' });
+  const off = 'alter table a disable row level security;\n';
+  const bad = [
+    { [`${M}1.sql`]: CT + RLS, [`${M}2.sql`]: off, 'supabase/schema.sql': CT + RLS },
+    { [`${M}1.sql`]: CT, 'supabase/schemas/a.sql': CT + RLS },
+    { [`${M}1.sql`]: `do $$ begin ${CT} end $$;` },
+    { 'apps/web/supabase/migrations/1.sql': CT },
+    { [`${M}1.sql`]: CT + RLS, 'apps/my web/supabase/migrations/1.sql': CT },
+  ];
+  const good = [
+    { [`${M}1.sql`]: CT + RLS, [`${M}2.sql`]: 'create table if not exists a (id int);', 'supabase/schemas/a.sql': CT },
+    { 'supabase/schemas/rls.sql': RLS, 'supabase/schemas/tables.sql': CT },
+    { [`${M}1.sql`]: `create function f() returns void language plpgsql as $$ begin ${CT} end $$;` },
+    { 'apps/web/supabase/migrations/1.sql': CT + RLS, 'src/lib/supabase/client.ts': '' },
+    { 'node_modules/x/supabase/migrations/1.sql': CT },
+  ];
+  bad.forEach((f, i) => { const r = guard(f); assert.strictEqual(r.status, 1, `bad ${i}: ${r.stdout}${r.stderr}`); });
+  good.forEach((f, i) => { const r = guard(f); assert.strictEqual(r.status, 0, `good ${i}: ${r.stdout}${r.stderr}`); });
 });

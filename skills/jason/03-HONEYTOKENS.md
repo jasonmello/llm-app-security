@@ -132,4 +132,4 @@ Template: [templates/incident-runbook.md](templates/incident-runbook.md). In sho
    each bait value as a bare hash in `.jason/gate.json` → `honeytokens`
    (command in SKILL.md "Scripts"), otherwise the gate blocks on it as a leaked
    secret. Only that exact value is exempt, and the hash names no file.
-6. Ask the user to trigger a test alert for each.
+7. Ask the user to trigger a test alert for each.
