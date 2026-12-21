@@ -52,8 +52,8 @@ No git repo? Use `find . -type f -not -path '*/node_modules/*' -not -path '*/.ve
 instead of `git ls-files`, record history as unknown, and treat any
 real-looking secret as exposed.
 
-The last command finds secret-looking files that were ever committed, even if
-deleted since.
+The `git log --diff-filter=A` command finds secret-looking files that were ever
+committed, even if deleted since.
 
 ## Phase 2 — Hunt (coverage-led)
 

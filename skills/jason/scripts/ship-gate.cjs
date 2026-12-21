@@ -20,7 +20,7 @@
 // of the repo. Prints secret types and at most 4 characters of a value.
 //
 // Committed inputs (safe to commit; put under CODEOWNERS):
-//   .jason/gate.json     { "ignore_paths", "public_tables", "rate_limit": { "where", "covers" }, "honeytokens": ["<sha256>"] }
+//   .jason/gate.json     { "ignore_paths", "public_tables", "public_buckets", "rate_limit": { "where", "covers" }, "honeytokens": ["<sha256>"] }
 //   .jason/waivers.json  { "schema_version": 1, "waivers": [{ "check", "target"?, "reason", "owner", "expires" }] }
 // Optional findings (full audit output; local, or committed in private repos):
 //   security/findings.json or .jason/findings.json
@@ -51,7 +51,8 @@ const PLACEHOLDER = /(EXAMPLE|NOTREAL|NOT_REAL|x{6,}|changeme|change_me|your[-_]
 const CONFIG_PLACEHOLDER = /(<[^>]*>|describe your|your[-_ ]|example|placeholder|todo|changeme)/i;
 const OWNER_PLACEHOLDER = /(maintainer-name|your[-_ ]|<[^>]*>|example|placeholder|\[bot\]|dependabot|github-actions)/i;
 const SOURCE_EXT = /\.(c?m?[jt]sx?|vue|svelte|astro)$/;
-const SERVER_EXT = /\.(c?m?[jt]sx?|py|rb|go|php)$/;
+const SERVER_EXT = /\.(c?m?[jt]sx?|py|rb|go|php|java|kt|cs)$/;
+const OTHER_CODE = /\.(gd|swift|dart|rs|c|cc|cpp|cxx|h|hpp|m|mm|lua|luau|exs?|scala|clj|sol|zig|pl)$/;
 const CLIENT_BUILD = /^(dist|build|out|public|static|\.next\/static|\.output\/public|\.vercel\/output\/static)\//;
 const SERVER_BUILD = /^(\.next|\.output|\.vercel\/output)\//;
 
@@ -175,7 +176,17 @@ function lexSql(t) {
     if (c === '$') {
       tagRe.lastIndex = i;
       const m = tagRe.exec(t);
-      if (m) { const e = t.indexOf(m[0], i + m[0].length); i = e === -1 ? t.length : e + m[0].length; code += " '' "; bare += " '' "; continue; }
+      if (m) {
+        const from = i + m[0].length;
+        const e = t.indexOf(m[0], from);
+        i = e === -1 ? t.length : e + m[0].length;
+        if (/\bdo\s*(?:language\s+["\w]{1,40}\s*)?$/i.test(bare.slice(-80))) { // a DO block runs now; a function body does not
+          const inner = lexSql(t.slice(from, e === -1 ? t.length : e));
+          const split = (x) => ` ; ${x.replace(/\b(?:begin|then|else|loop)\b/gi, ';')} ; `;
+          code += split(inner.code); bare += split(inner.noStrings);
+        } else { code += " '' "; bare += " '' "; }
+        continue;
+      }
     }
     if (c === "'" || ((c === 'E' || c === 'e') && n === "'" && !/[A-Za-z0-9_]/.test(t[i - 1] || ''))) {
       const start = i;
@@ -259,7 +270,13 @@ const SECRET_PATTERNS = [
   ['Anthropic API key', /\bsk-ant-[A-Za-z0-9_-]{20,256}/g],
   ['OpenAI API key', /\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{32,256}/g],
   ['AWS access key id', /\bAKIA[0-9A-Z]{16}\b/g],
-  ['GitHub token', /\b(?:github_pat_[A-Za-z0-9_]{22,256}|ghp_[A-Za-z0-9]{36})\b/g],
+  ['GitHub token', /\b(?:github_pat_[A-Za-z0-9_]{22,256}|gh[pousr]_[A-Za-z0-9]{36,251})\b/g],
+  ['GitLab token', /\bglpat-[A-Za-z0-9_-]{20,256}/g],
+  ['Slack token', /\bxox[abeoprs]-[0-9]{6,20}-[A-Za-z0-9-]{16,256}/g],
+  ['Stripe webhook secret', /\bwhsec_[A-Za-z0-9+/=]{24,256}/g],
+  ['Hugging Face token', /\bhf_[A-Za-z0-9]{30,64}\b/g],
+  ['npm token', /\bnpm_[A-Za-z0-9]{36}\b/g],
+  ['SendGrid API key', /\bSG\.[A-Za-z0-9_-]{16,64}\.[A-Za-z0-9_-]{32,128}/g],
   ['private key', /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/g],
   ['database URL with password', /\b(?:postgres(?:ql)?|mongodb(?:\+srv)?|mysql|rediss?):\/\/([^\s:@/'"`]{1,128}):([^\s@/'"`]{1,256})@([^\s/:'"`]{1,253})/g],
 ];
@@ -304,6 +321,9 @@ function jwtPayload(token) {
 
 function checkSecretValues(ctx) {
   const { root, items, ignore } = ctx;
+  const localEnv = process.env.CI ? new Set() : gitIgnoredEnvFiles(root);
+  let scanned = 0;
+  let binary = 0;
   for (const f of ctx.allFiles) {
     const r = rel(root, f);
     const name = path.basename(f);
@@ -313,12 +333,16 @@ function checkSecretValues(ctx) {
     if (read.text === null) {
       if (read.why === 'large') items.push({ check: 'SG-SECRET-VALUE', level: 'warn', file: r, message: 'file too large to scan for secrets', fix: 'Check it by other means or exclude it from the deploy' });
       else if (read.why === 'error') items.push({ check: 'SG-SECRET-VALUE', level: 'warn', file: r, message: 'file could not be read for the secret scan', fix: 'Check permissions and encoding' });
+      else binary++;
       continue;
     }
+    if (!r.startsWith('.jason/')) scanned++;
     const ignored = underIgnored(r, ignore);
-    const level = ignored ? 'warn' : 'block';
+    // A git-ignored .env on a developer's machine is where a key belongs.
+    const local = localEnv.has(r) && !CLIENT_BUILD.test(r) && !SERVER_BUILD.test(r);
+    const level = ignored || local ? 'warn' : 'block';
     const where = CLIENT_BUILD.test(r) ? ' in client build output or a public folder (shipped to browsers)' : SERVER_BUILD.test(r) ? ' in server build output' : '';
-    const suffix = `${read.nul ? ' (file contains NUL bytes)' : ''}${ignored ? ' (path is in ignore_paths: reported as a warning, still rotate it)' : ''}`;
+    const suffix = `${read.nul ? ' (file contains NUL bytes)' : ''}${ignored ? ' (path is in ignore_paths: reported as a warning, still rotate it)' : local ? ' (git-ignored local env file: a warning; never copy it into a deploy or an image)' : ''}`;
     let count = 0;
     const seen = new Set();
     for (const text of read.texts) {
@@ -331,7 +355,7 @@ function checkSecretValues(ctx) {
         if (++count > MAX_MATCHES_PER_FILE) return;
         items.push({ check: 'SG-SECRET-VALUE', level, file: r, line: lineAt(idx),
           message: `real-looking ${label} (${redact(value)})${where}${extra}${suffix}`,
-          fix: 'Rotate it now (deleting it is not enough once committed or deployed), then load it from the host secret store' });
+          fix: local ? 'Keep it out of git, deploy uploads and container images; prefer a test key for local work' : 'Rotate it now (deleting it is not enough once committed or deployed), then load it from the host secret store' });
       };
       for (const [label, re] of SECRET_PATTERNS) {
         re.lastIndex = 0;
@@ -350,11 +374,16 @@ function checkSecretValues(ctx) {
       }
     }
   }
+  if (scanned) ctx.checked.push(`secrets: ${scanned} file(s)`);
+  if (binary) ctx.notChecked.push(`${binary} binary file(s): not scanned for secrets`);
 }
 
-function gitTracked(root) {
+function gitIgnoredEnvFiles(root) {
+  return new Set(gitTracked(root, ['--others', '--ignored', '--exclude-standard', '--', ':(glob)**/.env', ':(glob)**/.env.*']) || []);
+}
+function gitTracked(root, args = []) {
   try {
-    return execFileSync('git', ['-c', 'core.fsmonitor=false', '-C', root, 'ls-files', '-z'], {
+    return execFileSync('git', ['-c', 'core.fsmonitor=false', '-C', root, 'ls-files', '-z', ...args], {
       cwd: os.tmpdir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 256 * 1024 * 1024,
       env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' },
     }).split('\0').filter(Boolean);
@@ -401,138 +430,248 @@ function checkEnvTracked(ctx) {
   }
 }
 
-// Every .sql under supabase/ (migrations first, in file order, then the rest:
-// declarative schemas, single-file schema dumps). pgTAP tests, edge functions
-// and CLI state are not schema.
+// Every .sql under one supabase/ folder: schema files (declarative schemas,
+// single-file dumps) first, then migrations in file order. Migrations are what
+// the database runs, so they have the last word over a stale schema file.
+// pgTAP tests, edge functions and CLI state are not schema.
 const SUPABASE_NOT_SCHEMA = new Set(['tests', 'functions', '.temp', '.branches']);
-const SUPABASE_CLIENT_DEPS = ['@supabase/supabase-js', '@supabase/ssr', '@supabase/auth-helpers-nextjs'];
-function supabaseSqlFiles(root, items) {
-  const base = path.join(root, 'supabase');
+function supabaseSqlFiles(root, base, items) {
+  const baseDir = path.join(root, base);
   const out = [];
-  const stack = [base];
+  const stack = [baseDir];
+  const seen = new Set(); // symlink loops inside the repository
   while (stack.length) {
     const dir = stack.pop();
     let entries;
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    try {
+      const real = fs.realpathSync(dir);
+      if (seen.has(real)) continue;
+      seen.add(real);
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch { continue; }
     for (const e of entries) {
       const p = path.join(dir, e.name);
       const r = rel(root, p);
-      if (dir === base && SUPABASE_NOT_SCHEMA.has(e.name)) continue;
+      if (dir === baseDir && SUPABASE_NOT_SCHEMA.has(e.name)) continue;
       let isDir = e.isDirectory(); let isFile = e.isFile();
       if (e.isSymbolicLink()) {
+        let st = null; try { st = fs.statSync(p); } catch { /* dangling */ }
         if (!insideRepo(root, p)) {
-          let target = null; try { target = fs.statSync(p); } catch { /* dangling */ }
-          if (r.endsWith('.sql') || (target && target.isDirectory())) items.push({ check: 'SG-DB-NO-RLS', level: 'block', file: r, message: `${r} is a symlink pointing outside the repository: unchecked`, fix: 'Keep the schema inside the repository' });
+          if (r.endsWith('.sql') || (st && st.isDirectory())) items.push({ check: 'SG-DB-NO-RLS', level: 'block', file: r, message: `${r} is a symlink pointing outside the repository: unchecked`, fix: 'Keep the schema inside the repository' });
           continue;
         }
-        try { const st = fs.statSync(p); isDir = st.isDirectory(); isFile = st.isFile(); } catch { continue; }
+        if (!st) continue;
+        isDir = st.isDirectory(); isFile = st.isFile();
       }
       if (isDir) stack.push(p);
       else if (isFile && e.name.endsWith('.sql')) out.push(r);
     }
   }
-  const mig = (r) => r.startsWith('supabase/migrations/');
-  return [...out.filter(mig).sort(), ...out.filter((r) => !mig(r)).sort()];
+  const mig = (r) => r.startsWith(`${base}/migrations/`);
+  return { schema: out.filter((r) => !mig(r)).sort(), migrations: out.filter(mig).sort() };
+}
+
+// supabase/ at the root, plus nested ones (monorepos) that hold a config, a
+// migrations folder or SQL. A folder of client helpers named supabase does not count.
+function supabaseProjects(ctx) {
+  const found = new Set();
+  if (fs.existsSync(path.join(ctx.root, 'supabase'))) found.add('supabase');
+  for (const f of ctx.files) {
+    const m = rel(ctx.root, f).match(/^((?:.*?\/)?supabase)\/(?:config\.toml$|migrations\/|(?:.*\/)?[^/]+\.sql$)/);
+    if (m) found.add(m[1]);
+  }
+  return [...found].sort();
+}
+
+// First manifest that declares a Supabase client, in any package of the repo.
+const SUPABASE_CLIENTS = [
+  [/^package\.json$/, /"@supabase\/(?:supabase-js|ssr|auth-helpers-[a-z-]+)"\s*:/],
+  [/^(?:requirements[\w.-]*\.txt|pyproject\.toml|Pipfile)$/, /^\s*["']?supabase\b(?!-)/m],
+  [/^pubspec\.yaml$/, /^\s+supabase(?:_flutter)?\s*:/m],
+  [/^Package\.swift$/, /supabase-swift\b|supabase-community\//],
+  [/^(?:build\.gradle(?:\.kts)?|libs\.versions\.toml)$/, /io\.github\.jan-tennert\.supabase/],
+  [/\.csproj$/, /Include="(?:Supabase|supabase-csharp)"/],
+];
+function supabaseClientManifest(ctx) {
+  for (const f of ctx.files) {
+    const hit = SUPABASE_CLIENTS.find(([name]) => name.test(path.basename(f)));
+    if (!hit) continue;
+    const r = rel(ctx.root, f);
+    if (ctx.skip(r) || NON_PROD_DIR.test(r)) continue;
+    if (hit[1].test(textOf(f) || '')) return r;
+  }
+  return null;
 }
 
 // Supabase schema (heuristic; the db-rules job querying pg_class after
 // `supabase db start` is the authoritative check).
-function checkRls(ctx) {
-  const { root, items, config } = ctx;
-  const hasDir = fs.existsSync(path.join(root, 'supabase'));
-  const pj = readJson(root, 'package.json');
-  const dep = !pj.__error && [pj.dependencies, pj.devDependencies].some((d) => isObject(d) && SUPABASE_CLIENT_DEPS.some((n) => n in d));
-  if (!hasDir && !dep) return;
-  if (hasDir && !insideRepo(root, path.join(root, 'supabase'))) {
-    items.push({ check: 'SG-DB-NO-RLS', level: 'block', file: 'supabase', message: 'supabase/ is a symlink pointing outside the repository: unchecked', fix: 'Keep the schema inside the repository' });
+function checkSupabase(ctx) {
+  const { root, items } = ctx;
+  const all = supabaseProjects(ctx);
+  const unchecked = (file) => items.push({ check: 'SG-DB-UNCHECKED', level: 'block', file,
+    message: 'the app uses Supabase but no .sql schema was found under supabase/: RLS and policies were not checked',
+    fix: 'Commit the schema (supabase db dump --schema public -f supabase/schema.sql, or migrations), or waive with the dashboard check done by a named owner' });
+  if (!all.length) {
+    const manifest = supabaseClientManifest(ctx);
+    if (manifest) unchecked(manifest);
     return;
   }
-  const files = hasDir ? supabaseSqlFiles(root, items) : [];
-  if (!files.length) {
-    if (!items.some((i) => i.check === 'SG-DB-NO-RLS')) {
-      items.push({ check: 'SG-DB-UNCHECKED', level: 'block', file: hasDir ? 'supabase' : 'package.json',
-        message: 'the app uses Supabase but no .sql schema was found under supabase/: RLS and policies were not checked',
-        fix: 'Commit the schema (supabase db dump --schema public -f supabase/schema.sql, or migrations), or waive with the dashboard check done by a named owner' });
+  for (const base of all) {
+    if (ctx.skip(base)) continue;
+    if (!insideRepo(root, path.join(root, base))) {
+      items.push({ check: 'SG-DB-NO-RLS', level: 'block', file: base, message: `${base}/ is a symlink pointing outside the repository: unchecked`, fix: 'Keep the schema inside the repository' });
+      continue;
     }
-    return;
+    const before = items.length;
+    const files = supabaseSqlFiles(root, base, items);
+    const count = files.schema.length + files.migrations.length;
+    if (!count) { if (items.length === before) unchecked(base); continue; }
+    ctx.checked.push(`Supabase schema: ${count} SQL file(s) in ${base}/`);
+    checkSupabaseSchema(ctx, base, files);
   }
-  const publicTables = new Set((Array.isArray(config.public_tables) ? config.public_tables : []).filter((t) => typeof t === 'string').map((t) => t.toLowerCase()));
-  const ID = String.raw`(?:"(?:[^"]|""){1,128}"|[A-Za-z_][A-Za-z0-9_$]{0,127})`;
-  const QNAME = String.raw`(?:(${ID})\.)?(${ID})`;
+}
+
+// Rows of `values (...), (...)`, each split into raw SQL expressions.
+function sqlTuples(s) {
+  const rows = [];
+  let depth = 0; let cur = ''; let row = null; let quoted = false;
+  for (const ch of s) {
+    if (quoted) { cur += ch; if (ch === "'") quoted = false; continue; }
+    if (ch === "'") { quoted = true; cur += ch; continue; }
+    if (ch === '(') { if (depth++ === 0) { row = []; cur = ''; continue; } }
+    if (ch === ')') { if (--depth === 0) { row.push(cur.trim()); rows.push(row); row = null; cur = ''; continue; } if (depth < 0) return rows; }
+    if (ch === ',' && depth === 1) { row.push(cur.trim()); cur = ''; continue; }
+    if (depth > 0) cur += ch;
+    else if (!/[\s,]/.test(ch)) return rows; // end of the values list
+  }
+  return rows;
+}
+
+const SQL_ID = String.raw`(?:"(?:[^"]|""){1,128}"|[A-Za-z_][A-Za-z0-9_$]{0,127})`;
+const SQL_QNAME = String.raw`(?:(${SQL_ID})\.)?(${SQL_ID})`;
+const sqlRe = (src) => new RegExp(src, 'i');
+const SQL = {
+  policy: sqlRe(String.raw`^(create|alter) policy (${SQL_ID}) on (?:only )?${SQL_QNAME}`),
+  dropPolicy: sqlRe(String.raw`^drop policy (?:if exists )?(${SQL_ID}) on ${SQL_QNAME}`),
+  bucketInsert: /^insert into "?storage"?\."?buckets"? ?\(([^)]{1,1000})\) ?values ?(.*)$/i,
+  bucketUpdate: /^update (?:only )?"?storage"?\."?buckets"? set (.*)$/i,
+  createTable: sqlRe(String.raw`^create (temp |temporary |global temp |local temp )?(?:unlogged )?table (if not exists )?${SQL_QNAME}`),
+  selectInto: sqlRe(String.raw`^select .* into (?:(temp|temporary|unlogged) )?(?:table )?${SQL_QNAME}\b`),
+  dropTable: /^drop table (?:if exists )?(.*)$/i,
+  alterTable: sqlRe(String.raw`^alter table (?:if exists )?(?:only )?${SQL_QNAME} (.*)$`),
+  renameTo: sqlRe(String.raw`^rename to (${SQL_ID})`),
+  setSchema: sqlRe(String.raw`^set schema (${SQL_ID})`),
+  createView: sqlRe(String.raw`^create (?:or replace )?(materialized )?view (?:if not exists )?${SQL_QNAME}(?: ?\([^)]{0,2000}\))?( with ?\([^)]{0,500}\))? as\b`),
+  dropView: /^drop (?:materialized )?view (?:if exists )?(.*)$/i,
+  alterView: sqlRe(String.raw`^alter view (?:if exists )?${SQL_QNAME} set ?\([^)]{0,300}security_invoker ?= ?'?(true|on|1)`),
+  first: sqlRe(String.raw`^${SQL_QNAME}`),
+};
+
+function checkSupabaseSchema(ctx, base, files) {
+  const { root, items, config } = ctx;
+  const list = (v) => (Array.isArray(v) ? v : []).filter((t) => typeof t === 'string');
+  const publicTables = new Set(list(config.public_tables).map((t) => t.toLowerCase()));
+  const publicBuckets = new Set(list(config.public_buckets));
   const norm = (n) => (n.startsWith('"') ? n.slice(1, -1).replace(/""/g, '"') : n.toLowerCase());
   const isPublic = (schema) => !schema || norm(schema) === 'public';
-  const rls = new Map();
-  const src = new Map();
-  const create = (name, f) => { rls.set(name, false); src.set(name, f); };
-  for (const f of files) {
+  const unquote = (v) => { const m = v.match(/^'((?:[^']|'')*)'/); return m ? m[1].replace(/''/g, "'") : null; };
+  // Final state after every file; only what is still open at the end is reported.
+  const rls = new Map();      // table -> RLS on?
+  const src = new Map();      // table -> file that created it
+  const policies = new Map(); // table + policy -> item
+  const views = new Map();    // view -> item
+  const buckets = new Map();  // bucket -> file, public ones only
+  const pending = new Map();  // schema files only: RLS switched before the table's own file is read
+  const inMigrations = new Set();
+  const forget = (name) => { rls.delete(name); src.delete(name); for (const k of policies.keys()) if (k.startsWith(`${name}\0`)) policies.delete(k); };
+
+  const readFile = (f, isMigration) => {
     const fp = path.join(root, f);
     const read = insideRepo(root, fp) ? readText(fp, 200 * 1024 * 1024) : { text: null, why: 'symlink outside the repository' };
     if (read.text === null) {
       items.push({ check: 'SG-DB-NO-RLS', level: 'block', file: f,
         message: `schema file could not be read (${read.why}): its tables and policies are unchecked`, fix: 'Make it a readable UTF-8 SQL file inside the repo' });
-      continue;
+      return;
     }
+    const create = (name, ifNotExists) => {
+      const known = isMigration ? inMigrations.has(name) : rls.has(name);
+      if (isMigration) inMigrations.add(name);
+      if (ifNotExists && known) return;
+      rls.set(name, !isMigration && pending.get(name) === true);
+      pending.delete(name);
+      src.set(name, f);
+    };
     const { code, noStrings } = lexSql(read.text);
-    // Policies (need string literals, e.g. 'authenticated').
-    for (const stmt of sqlStatements(code.replace(/'(?:[^']|'')*'/g, (s) => s.replace(/;/g, ' ')))) {
-      const pm = stmt.match(new RegExp(String.raw`^create policy .{0,200}? on ${QNAME}`, 'i'));
-      if (!pm) continue;
-      const table = norm(pm[2]);
-      const isSelect = /\bfor select\b/i.test(stmt);
-      for (const km of stmt.matchAll(/\b(using|with check)\s*\(/gi)) {
-        let depth = 0; let j = km.index + km[0].length - 1; const s0 = j;
-        for (; j < stmt.length; j++) { if (stmt[j] === '(') depth++; else if (stmt[j] === ')') { depth--; if (!depth) break; } }
-        let expr = stmt.slice(s0, j + 1).trim();
-        while (/^\(.*\)$/.test(expr) && balanced(expr.slice(1, -1))) expr = expr.slice(1, -1).trim();
-        expr = expr.replace(/\s+/g, ' ').toLowerCase();
-        const everyone = /^(true|1 ?= ?1|true or .*|.* or true)$/.test(expr);
-        const authOnly = /^(auth\.role\(\) ?= ?'authenticated'(::text)?|auth\.uid\(\) is not null|\(?select auth\.uid\(\)\)? is not null)$/.test(expr);
-        if (!everyone && !authOnly) continue;
-        if (isSelect && publicTables.has(table)) continue;
-        items.push({ check: 'SG-DB-OPEN-POLICY', level: 'block', file: f, target: table,
-          message: `policy open to ${authOnly ? 'any signed-in user (anyone, with open signup)' : 'everyone'} on ${table}: ${stmt.slice(0, 120)}`,
-          fix: isSelect
-            ? `Scope it with auth.uid() or a membership check, or if ${table} is public by design list it in .jason/gate.json → public_tables`
-            : 'Scope it with auth.uid() or a membership check: open writes are never fine' });
-        break;
+
+    // Policies and storage buckets (need string literals, e.g. 'authenticated').
+    for (const stmt of sqlStatements(code.replace(/'(?:[^']|'')*'/g, (x) => x.replace(/;/g, ' ')))) {
+      let m;
+      if ((m = stmt.match(SQL.dropPolicy))) policies.delete(`${norm(m[3])}\0${norm(m[1])}`);
+      else if ((m = stmt.match(SQL.policy))) readPolicy(stmt, m, f);
+      else if ((m = stmt.match(SQL.bucketInsert))) {
+        const cols = m[1].split(',').map((c) => norm(c.trim()));
+        const at = (n) => cols.indexOf(n);
+        if (at('public') === -1) continue;
+        for (const row of sqlTuples(m[2])) {
+          const id = unquote(row[at('id')] || '') || unquote(row[at('name')] || '') || '(unnamed)';
+          if (/^'?(true|t)'?(::\w+)?$/i.test(row[at('public')] || '')) buckets.set(id, f);
+          else if (!/ on conflict .*do nothing/i.test(m[2])) buckets.delete(id);
+        }
+      } else if ((m = stmt.match(SQL.bucketUpdate))) {
+        const set = m[1].match(/\bpublic ?= ?(true|false)/i);
+        if (!set) continue;
+        const where = m[1].match(/ where "?(?:id|name)"? ?= ?('(?:[^']|'')*') ?$/i);
+        const id = where ? unquote(where[1]) : null;
+        if (/true/i.test(set[1])) buckets.set(id || '(several)', f);
+        else if (id) buckets.delete(id);
+        else if (!/ where /i.test(m[1])) buckets.clear();
       }
     }
-    // Table state and views (strings blanked, so nothing inside them counts).
+
+    // Tables and views (strings blanked, so nothing inside them counts).
     for (const stmt of sqlStatements(noStrings)) {
       let m;
-      if ((m = stmt.match(new RegExp(String.raw`^create (temp |temporary |global temp |local temp )?(?:unlogged )?table (?:if not exists )?${QNAME}`, 'i')))) {
-        if (!m[1] && isPublic(m[2])) create(norm(m[3]), f);
-      } else if ((m = stmt.match(new RegExp(String.raw`^select .* into (?:(temp|temporary|unlogged) )?(?:table )?${QNAME}\b`, 'i')))) {
-        if (!/^temp/i.test(m[1] || '') && isPublic(m[2])) create(norm(m[3]), f);
-      } else if ((m = stmt.match(new RegExp(String.raw`^drop table (?:if exists )?(.*)$`, 'i')))) {
-        for (const part of m[1].split(',')) {
-          const pm = part.trim().match(new RegExp(String.raw`^${QNAME}`));
-          if (pm && isPublic(pm[1])) { rls.delete(norm(pm[2])); src.delete(norm(pm[2])); }
-        }
-      } else if ((m = stmt.match(new RegExp(String.raw`^alter table (?:if exists )?(?:only )?${QNAME} (.*)$`, 'i')))) {
+      if ((m = stmt.match(SQL.createTable))) {
+        if (!m[1] && isPublic(m[3])) create(norm(m[4]), !!m[2]);
+      } else if ((m = stmt.match(SQL.selectInto))) {
+        if (!/^temp/i.test(m[1] || '') && isPublic(m[2])) create(norm(m[3]), false);
+      } else if ((m = stmt.match(SQL.dropTable))) {
+        for (const part of m[1].split(',')) { const pm = part.trim().match(SQL.first); if (pm && isPublic(pm[1])) forget(norm(pm[2])); }
+      } else if ((m = stmt.match(SQL.alterTable))) {
         const [, sch, nm, actions] = m;
         const name = norm(nm);
-        const ren = actions.match(new RegExp(String.raw`^rename to (${ID})`, 'i'));
-        const setSchema = actions.match(new RegExp(String.raw`^set schema (${ID})`, 'i'));
+        const ren = actions.match(SQL.renameTo);
+        const setSchema = actions.match(SQL.setSchema);
         if (ren) {
-          if (isPublic(sch) && rls.has(name)) { rls.set(norm(ren[1]), rls.get(name)); src.set(norm(ren[1]), src.get(name)); rls.delete(name); src.delete(name); }
+          if (!isPublic(sch) || !rls.has(name)) continue;
+          const to = norm(ren[1]);
+          rls.set(to, rls.get(name)); src.set(to, src.get(name)); rls.delete(name); src.delete(name);
+          if (inMigrations.delete(name)) inMigrations.add(to);
+          for (const [k, item] of [...policies]) if (k.startsWith(`${name}\0`)) { policies.delete(k); policies.set(`${to}\0${k.slice(name.length + 1)}`, item); }
           continue;
         }
         if (setSchema) {
           const toPublic = norm(setSchema[1]) === 'public';
-          if (toPublic && !isPublic(sch)) create(name, f); // moved in: RLS state unknown, assume off
-          if (!toPublic && isPublic(sch)) { rls.delete(name); src.delete(name); }
+          if (toPublic && !isPublic(sch)) create(name, false); // moved in: RLS state unknown, assume off
+          if (!toPublic && isPublic(sch)) forget(name);
           continue;
         }
-        if (!isPublic(sch) || !rls.has(name)) continue;
+        if (!isPublic(sch)) continue;
         const ops = [...actions.matchAll(/\b(enable|disable) row level security\b/gi)];
-        if (ops.length) rls.set(name, ops[ops.length - 1][1].toLowerCase() === 'enable');
-      } else if ((m = stmt.match(new RegExp(String.raw`^create (?:or replace )?(materialized )?view (?:if not exists )?${QNAME}(?: ?\([^)]{0,2000}\))?( with ?\([^)]{0,500}\))? as\b`, 'i')))) {
+        if (!ops.length) continue;
+        const on = ops[ops.length - 1][1].toLowerCase() === 'enable';
+        if (rls.has(name)) rls.set(name, on);
+        else if (!isMigration) pending.set(name, on);
+      } else if ((m = stmt.match(SQL.dropView))) {
+        for (const part of m[1].split(',')) { const pm = part.trim().match(SQL.first); if (pm && isPublic(pm[1])) views.delete(norm(pm[2])); }
+      } else if ((m = stmt.match(SQL.alterView))) {
+        if (isPublic(m[1])) views.delete(norm(m[2]));
+      } else if ((m = stmt.match(SQL.createView))) {
         if (!isPublic(m[2])) continue;
         const name = norm(m[3]);
         if (publicTables.has(name)) continue;
-        if (!m[1] && /security_invoker ?= ?(true|on|1)/i.test(m[4] || '')) continue;
-        items.push({ check: 'SG-DB-NO-RLS', level: 'block', file: f, target: name,
+        if (!m[1] && /security_invoker ?= ?(true|on|1)/i.test(m[4] || '')) { views.delete(name); continue; }
+        views.set(name, { check: 'SG-DB-NO-RLS', level: 'block', file: f, target: name,
           message: m[1]
             ? `materialized view public.${name} has no RLS: anon and authenticated can read all of it unless select is revoked`
             : `view public.${name} runs as its owner and ignores RLS on the tables it reads`,
@@ -541,13 +680,59 @@ function checkRls(ctx) {
             : `create view public.${name} with (security_invoker = true) as ...; or revoke select from anon, authenticated (or list it in public_tables if public by design)` });
       }
     }
-  }
-  for (const [name, on] of rls) {
-    if (!on) {
-      items.push({ check: 'SG-DB-NO-RLS', level: 'block', file: src.get(name), target: name,
-        message: `public.${name} has no RLS after all migrations and schema files: anyone with the anon key can read and write it`,
-        fix: `alter table public.${name} enable row level security; plus owner policies on auth.uid()` });
+  };
+
+  function readPolicy(stmt, m, f) {
+    const table = norm(m[4]);
+    const key = `${table}\0${norm(m[2])}`;
+    const altering = /^alter$/i.test(m[1]);
+    const prior = policies.get(key);
+    const isSelect = altering ? !!(prior && prior.select) : /\bfor select\b/i.test(stmt);
+    const clauses = new Set();
+    for (const km of stmt.matchAll(/\b(using|with check)\s*\(/gi)) {
+      const clause = km[1].toLowerCase();
+      clauses.add(clause);
+      let depth = 0; let j = km.index + km[0].length - 1; const s0 = j;
+      for (; j < stmt.length; j++) { if (stmt[j] === '(') depth++; else if (stmt[j] === ')') { depth--; if (!depth) break; } }
+      let expr = stmt.slice(s0, j + 1).trim();
+      while (/^\(.*\)$/.test(expr) && balanced(expr.slice(1, -1))) expr = expr.slice(1, -1).trim();
+      expr = expr.replace(/\s+/g, ' ').toLowerCase();
+      const everyone = /^(true|1 ?= ?1|true or .*|.* or true)$/.test(expr);
+      const authOnly = /^(auth\.role\(\) ?= ?'authenticated'(::text)?|auth\.uid\(\) is not null|\(?select auth\.uid\(\)\)? is not null)$/.test(expr);
+      if (!everyone && !authOnly) continue;
+      if (isSelect && publicTables.has(table)) continue;
+      policies.set(key, { select: isSelect, clause, item: { check: 'SG-DB-OPEN-POLICY', level: 'block', file: f, target: table,
+        message: `policy open to ${authOnly ? 'any signed-in user (anyone, with open signup)' : 'everyone'} on ${table}: ${stmt.slice(0, 120)}`,
+        fix: isSelect
+          ? `Scope it with auth.uid() or a membership check, or if ${table} is public by design list it in .jason/gate.json → public_tables`
+          : 'Scope it with auth.uid() or a membership check: open writes are never fine' } });
+      return;
     }
+    // Not open now: a new policy replaces the record; an ALTER only closes the clause it rewrote.
+    if (!altering || (prior && clauses.has(prior.clause))) policies.delete(key);
+  }
+
+  for (const f of files.schema) if (!ctx.skip(f)) readFile(f, false);
+  for (const f of files.migrations) if (!ctx.skip(f)) readFile(f, true);
+  const toml = textOf(path.join(root, base, 'config.toml')) || '';
+  for (const block of toml.split(/^(?=\s*\[)/m)) {
+    const m = block.match(/^\s*\[storage\.buckets\.["']?([^\]"']+)["']?\]/);
+    if (m && /^\s*public\s*=\s*true\b/m.test(block)) buckets.set(m[1], `${base}/config.toml`);
+  }
+
+  for (const { item } of policies.values()) items.push(item);
+  for (const item of views.values()) items.push(item);
+  for (const [name, on] of rls) {
+    if (on) continue;
+    items.push({ check: 'SG-DB-NO-RLS', level: 'block', file: src.get(name), target: name,
+      message: `public.${name} has no RLS after all schema files and migrations: anyone with the anon key can read and write it`,
+      fix: `alter table public.${name} enable row level security; plus owner policies on auth.uid()` });
+  }
+  for (const [id, file] of buckets) {
+    if (publicBuckets.has(id)) continue;
+    items.push({ check: 'SG-DB-PUBLIC-BUCKET', level: 'block', file, target: id,
+      message: `storage bucket ${id} is public: anyone with a file's URL downloads it, no login and no policy applied`,
+      fix: 'Make it private and serve files with short-lived signed URLs, or if it only holds public files (avatars, site images) list it in .jason/gate.json → public_buckets' });
   }
 }
 function balanced(s) {
@@ -568,14 +753,40 @@ function firebaseRuleFiles(ctx) {
   return [...set];
 }
 
+// Drops redundant outer parentheses.
+function unwrap(expr) {
+  let e = expr.trim();
+  while (/^\([\s\S]*\)$/.test(e) && balanced(e.slice(1, -1))) e = e.slice(1, -1).trim();
+  return e;
+}
+// Splits a condition on || outside parentheses.
+function splitOr(expr) {
+  const out = [];
+  let depth = 0; let from = 0;
+  for (let i = 0; i < expr.length; i++) {
+    if (expr[i] === '(') depth++;
+    else if (expr[i] === ')') depth--;
+    else if (!depth && expr[i] === '|' && expr[i + 1] === '|') { out.push(expr.slice(from, i)); from = i + 2; i++; }
+  }
+  out.push(expr.slice(from));
+  return out;
+}
+
 function checkFirebaseRules(ctx) {
   const { root, items, skip } = ctx;
+  // Signed in is not the same as allowed: with open signup that is anyone.
+  const pushSignedIn = (file, line, rule, changes) => items.push({ check: 'SG-DB-OPEN-RULES', level: changes ? 'block' : 'warn', file, line,
+    message: `Firebase rule open to any signed-in user (anyone, with open signup): ${rule.slice(0, 160)}`,
+    fix: changes
+      ? 'Scope it to the owner or a role (request.auth.uid == userId); a login check alone lets one user change another user\'s data'
+      : 'Confirm every signed-in user may do this; otherwise scope it to the owner' });
   for (const r of firebaseRuleFiles(ctx)) {
     if (skip(r)) continue;
     const f = path.join(root, r);
     if (!fs.existsSync(f) || !insideRepo(root, f)) continue;
     const text = textOf(f);
     if (!text) continue;
+    ctx.checked.push(`Firebase rules: ${r}`);
     if (r.endsWith('.json')) {
       const lineAt = lineIndex(text);
       for (const m of text.matchAll(/"\.(read|write)"\s*:\s*(true|"true")/g)) {
@@ -583,26 +794,34 @@ function checkFirebaseRules(ctx) {
           message: `Realtime Database rule ${m[0]}: grants cascade to everything below`,
           fix: 'Use "auth != null" plus owner checks; never true at a shallow path' });
       }
+      for (const m of text.matchAll(/"\.(read|write)"\s*:\s*"\s*auth(?:\.uid)?\s*!==?\s*null\s*"/g)) pushSignedIn(r, lineAt(m.index), m[0], m[1] === 'write');
       continue;
     }
     const clean = stripCodeComments(text);
     const lineAt = lineIndex(clean);
-    const TRUE_COND = String.raw`\(*\s*(?:true|1\s*==\s*1)\s*\)*`;
-    for (const m of clean.matchAll(new RegExp(String.raw`allow\s+[a-z, ]{1,60}?\s*(?::\s*if\s+${TRUE_COND}\s*)?;`, 'gi'))) {
-      items.push({ check: 'SG-DB-OPEN-RULES', level: 'block', file: r, line: lineAt(m.index),
-        message: `Firebase rule open to everyone: ${m[0].trim()}`,
-        fix: 'Require request.auth and scope to the owner (request.auth.uid == userId)' });
+    // Helpers such as signedIn(), so `if signedIn()` is read as its body.
+    const helpers = new Map([...clean.matchAll(/function\s+(\w{1,80})\s*\(\s*\)\s*\{\s*return\s+([^;{}]{1,400});?\s*\}/g)].map((m) => [m[1], m[2]]));
+    for (const m of clean.matchAll(/allow\s+([a-z, ]{1,60}?)\s*(?::\s*if\s+([^;]{1,2000}))?;/gi)) {
+      let cond = m[2] === undefined ? 'true' : unwrap(m[2]);
+      const call = cond.match(/^(\w+)\s*\(\s*\)$/);
+      if (call && helpers.has(call[1])) cond = unwrap(helpers.get(call[1]));
+      const terms = splitOr(cond).map(unwrap);
+      if (terms.some((t) => /^(true|1\s*==\s*1)$/.test(t))) {
+        items.push({ check: 'SG-DB-OPEN-RULES', level: 'block', file: r, line: lineAt(m.index),
+          message: `Firebase rule open to everyone: ${m[0].trim().slice(0, 160)}`,
+          fix: 'Require request.auth and scope to the owner (request.auth.uid == userId)' });
+      } else if (terms.some((t) => /^request\.auth(\.uid)?\s*!=\s*null$/.test(t))) {
+        pushSignedIn(r, lineAt(m.index), m[0].trim(), /\b(write|update|delete)\b/i.test(m[1]));
+      } else if (/\b(write|create|update|delete)\b/i.test(m[1]) && !/request\.auth|request\.time\s*</.test(cond) && !/^false$/.test(cond)) {
+        items.push({ check: 'SG-DB-OPEN-RULES', level: 'warn', file: r, line: lineAt(m.index),
+          message: `Firebase write rule without request.auth: ${m[0].slice(0, 120)}`,
+          fix: 'Confirm anonymous writes are intended (e.g. a contact form) and limited by field validation' });
+      }
     }
     for (const m of clean.matchAll(/request\.time\s*<\s*timestamp\.date\([^)]{0,40}\)/g)) {
       items.push({ check: 'SG-DB-OPEN-RULES', level: 'block', file: r, line: lineAt(m.index),
         message: `Firebase test-mode rule (${m[0]}): open to everyone until that date`,
         fix: 'Replace test mode with real rules before deploying' });
-    }
-    for (const m of clean.matchAll(/allow\s+(?:[a-z]+,\s*)*(?:write|create|update|delete)\b[a-z, ]{0,40}:\s*if\s+([^;]{1,400});/gi)) {
-      if (/request\.auth/.test(m[1]) || /request\.time\s*</.test(m[1]) || new RegExp(`^\\s*${TRUE_COND}\\s*$`).test(m[1])) continue;
-      items.push({ check: 'SG-DB-OPEN-RULES', level: 'warn', file: r, line: lineAt(m.index),
-        message: `Firebase write rule without request.auth: ${m[0].slice(0, 120)}`,
-        fix: 'Confirm anonymous writes are intended (e.g. a contact form) and limited by field validation' });
     }
   }
 }
@@ -644,11 +863,32 @@ const LLM_CALL = new RegExp([
 ].join('|'));
 const NON_PROD_DIR = /^(examples?|docs?|samples?|demo|fixtures?|tests?|__tests__|e2e|cypress|playwright|test-fixtures)\//;
 
+// Routes and limiters outside JS/TS and Flask/FastAPI, by file extension.
+// `route` captures the path; it is judged by AUTH_PATH.
+const LANGS = {
+  go: { route: /\.(?:POST|GET|PUT|PATCH|Any|Post|Get|Put|Patch|Handle|HandleFunc)\s*\(\s*["`]((?:[A-Z]+ )?\/[^"`\n]{0,200})["`]/g,
+    limiter: /\brate\.NewLimiter\s*\(|\bhttprate\b|\btollbooth\b|ulule\/limiter|gin-contrib\/ratelimit|fiber\/v\d+\/middleware\/limiter/ },
+  php: { route: /\bRoute::(?:post|get|put|patch|any|match)\s*\([^'"\n]{0,40}['"]([^'"\n]{1,200})['"]|#\[Route\(\s*(?:path:\s*)?['"]([^'"\n]{1,200})['"]/g,
+    limiter: /['"]throttle(?::[^'"\n]{0,60})?['"]|\bRateLimiter::|\bThrottleRequests\b|\bRateLimiterFactory\b/ },
+  java: { route: /@(?:Post|Get|Put|Patch|Request)Mapping\s*\([^"\n)]{0,60}"([^"\n]{1,200})"|@Path\s*\(\s*"([^"\n]{1,200})"/g,
+    limiter: /\bbucket4j\b|@RateLimiter\b|\bRateLimiter\.(?:create|of)\s*\(|\bRequestRateLimiter\b/i },
+  cs: { route: /\.Map(?:Post|Get|Put|Patch)\s*\(\s*"([^"\n]{1,200})"|\[(?:Http(?:Post|Get|Put|Patch)|Route)\s*\(\s*"([^"\n]{1,200})"/g,
+    limiter: /\bAddRateLimiter\s*\(|\bEnableRateLimiting\b|\bAspNetCoreRateLimit\b/ },
+  py: { route: /\b(?:re_)?path\s*\(\s*r?['"]([^'"\n]{1,200})['"]\s*,/g,
+    limiter: /\bfrom\s+django_ratelimit\b|\bthrottle_classes\b|\bDEFAULT_THROTTLE_CLASSES\b|['"]axes['"]/ },
+  rb: { route: /^\s*(?:post|get|put|patch|match)\s*\(?\s*['"]([^'"\n]{1,200})['"]/gm,
+    limiter: /\bRack::Attack\b|^\s*rate_limit\s+to:/m },
+};
+LANGS.kt = { route: new RegExp(`${LANGS.java.route.source}|\\b(?:post|get|put|patch)\\s*\\(\\s*"([^"\\n]{1,200})"\\s*\\)\\s*\\{`, 'g'),
+  limiter: new RegExp(`${LANGS.java.limiter.source}|\\binstall\\s*\\(\\s*RateLimit\\b`, 'i') };
+const TEST_FILE = /\.(test|spec)\.|_(test|spec)\.(go|rb|py)$|(^|\/)test_[^/]*\.py$|Tests?\.(java|kt|cs|php)$|(^|\/)src\/test\/|^spec\//;
+
 function checkRateLimit(ctx) {
   const { root, files, items, config, skip } = ctx;
   const sensitive = new Map();
   const evidence = [];
   let llmAnywhere = null;
+  let read = 0;
   let firstRoute = null;
   const pj = readJson(root, 'package.json');
   if (!pj.__error && isObject(pj.dependencies)) {
@@ -663,24 +903,28 @@ function checkRateLimit(ctx) {
   for (const f of files) {
     if (!SERVER_EXT.test(f)) continue;
     const r = rel(root, f);
-    if (skip(r) || CLIENT_BUILD.test(r) || SERVER_BUILD.test(r) || NON_PROD_DIR.test(r) || /\.(test|spec)\./.test(r)) continue;
+    if (skip(r) || CLIENT_BUILD.test(r) || SERVER_BUILD.test(r) || NON_PROD_DIR.test(r) || TEST_FILE.test(r)) continue;
+    read++;
     const raw = textOf(f);
     if (!raw) continue;
     const text = stripCodeComments(raw, /\.(py|rb)$/.test(f));
-    if (RATE_LIMIT_CODE.test(text)) evidence.push(r);
+    const lang = LANGS[path.extname(f).slice(1)];
+    if (RATE_LIMIT_CODE.test(text) || (lang && lang.limiter.test(text))) evidence.push(r);
+    const langRoutes = lang ? [...text.matchAll(lang.route)].map((m) => m.slice(1).find(Boolean) || '') : [];
     const usesLlm = LLM_CALL.test(text);
     if (usesLlm && !llmAnywhere) llmAnywhere = r;
-    const isRoute = ROUTE_DEF.test(text) || /(^|\/)(app|pages|src\/app|src\/pages)\/api\//.test(r) || /(^|\/)supabase\/functions\//.test(r);
+    const isRoute = langRoutes.length > 0 || ROUTE_DEF.test(text) || /(^|\/)(app|pages|src\/app|src\/pages)\/api\//.test(r) || /(^|\/)supabase\/functions\//.test(r);
     if (!isRoute) continue;
     if (!firstRoute) firstRoute = r;
     const reasons = [];
-    if (AUTH_PATH.test(r) || [...text.matchAll(/['"`](\/[^'"`\s]{0,200})['"`]/g)].some((m) => AUTH_PATH.test(m[1]))) reasons.push('auth');
+    if (AUTH_PATH.test(r) || langRoutes.some((x) => AUTH_PATH.test(x)) || [...text.matchAll(/['"`](\/[^'"`\s]{0,200})['"`]/g)].some((m) => AUTH_PATH.test(m[1]))) reasons.push('auth');
     if (usesLlm) reasons.push('LLM');
     if (reasons.length) sensitive.set(r, reasons);
   }
   if (llmAnywhere && firstRoute && ![...sensitive.values()].some((v) => v.includes('LLM'))) {
     sensitive.set(firstRoute, [...(sensitive.get(firstRoute) || []), `LLM via ${llmAnywhere}`]);
   }
+  if (read) ctx.checked.push(`rate limits: ${read} server-side source file(s), ${sensitive.size} with a login or LLM route`);
   if (evidence.length) {
     if (sensitive.size) ctx.declarations.push(`rate limiter found in ${evidence.slice(0, 3).join(', ')} (applies repo-wide; confirm it covers: ${[...sensitive.keys()].slice(0, 5).join(', ')})`);
     return;
@@ -793,6 +1037,25 @@ function loadConfig(root, errors) {
   return { config, configFile, baitHashes };
 }
 
+// ---------- coverage ----------
+// Says what no rule looked at, so a PASS is never read as more than it is.
+function noteUnchecked(ctx) {
+  if (!ctx.checked.length && !ctx.items.length) {
+    ctx.items.push({ check: 'SG-NOTHING-CHECKED', level: 'block', message: 'no readable text file found in this folder: nothing was checked',
+      fix: 'Run the gate from the repository root, or pass the right path' });
+  }
+  const byExt = new Map();
+  for (const f of ctx.files) {
+    const r = rel(ctx.root, f);
+    if (!OTHER_CODE.test(f) || ctx.skip(r)) continue;
+    const ext = path.extname(f);
+    byExt.set(ext, (byExt.get(ext) || 0) + 1);
+  }
+  if (byExt.size) ctx.notChecked.push(`code in ${[...byExt].sort((a, b) => b[1] - a[1]).map(([e, n]) => `${n} ${e}`).join(', ')} file(s): scanned for secrets only`);
+  if (!ctx.checked.some((c) => /^(Supabase|Firebase)/.test(c))) ctx.notChecked.push('database access rules: no Supabase schema or Firebase rules read; any other database needs a manual review');
+  ctx.notChecked.push('missing login on a route, access to another user\'s data, business logic: need the audit');
+}
+
 // ---------- main ----------
 function run(root, opts = {}) {
   const today = opts.today || new Date().toISOString().slice(0, 10);
@@ -808,19 +1071,23 @@ function run(root, opts = {}) {
     isBait: (v) => baitHashes.size > 0 && baitHashes.has(sha256(v)),
     baitHits: [],
     declarations: [],
+    checked: [],
+    notChecked: [],
   };
   checkPublicSecretEnv(ctx);
   checkSecretValues(ctx);
   checkEnvTracked(ctx);
-  checkRls(ctx);
+  checkSupabase(ctx);
   checkFirebaseRules(ctx);
   checkRateLimit(ctx);
   checkFindings(ctx);
+  noteUnchecked(ctx);
   applyWaivers(ctx, errors);
   const all = [...items, ...errors];
   const blockers = all.filter((i) => i.level === 'block' && !i.waived);
   return { root, today, passed: blockers.length === 0, blockers: blockers.length, items: all,
-    ignored: ignore, honeytokens: ctx.baitHits, declarations: ctx.declarations };
+    ignored: ignore, honeytokens: ctx.baitHits, declarations: ctx.declarations,
+    checked: ctx.checked, not_checked: ctx.notChecked };
 }
 
 function format(res) {
@@ -838,6 +1105,8 @@ function format(res) {
   if (res.ignored.length) out.push(`(ignore_paths, skipped except for secret scanning: ${res.ignored.join(', ')})`);
   if (res.honeytokens.length) out.push(`(registered honeytokens matched: ${res.honeytokens.join(', ')})`);
   for (const d of res.declarations) out.push(`(${d})`);
+  if (res.checked.length) out.push('Checked:', ...res.checked.map((c) => `  - ${c}`));
+  if (res.not_checked.length) out.push('Not checked:', ...res.not_checked.map((c) => `  - ${c}`));
   out.push(res.passed
     ? 'Result: PASS — no blockers. Deterministic checks only; the J.A.S.O.N. pre-deploy check covers the rest.'
     : `Result: BLOCKED — ${res.blockers} blocker(s). Do not deploy. Fix them; shipping anyway needs a human decision recorded in .jason/waivers.json (reason, owner, expires).`);

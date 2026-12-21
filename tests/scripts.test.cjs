@@ -153,7 +153,7 @@ test('rls-guard flags the example app', () => {
   assert.strictEqual(r.status, 1);
   assert.match(r.stdout, /public\.profiles has no RLS/);
   assert.match(r.stdout, /policy open to everyone: .*invoices/);
-  const ok = spawnSync('bash', [script, os.tmpdir()], { encoding: 'utf8' });
+  const ok = spawnSync('bash', [script, fs.mkdtempSync(path.join(os.tmpdir(), 'rls-'))], { encoding: 'utf8' });
   assert.strictEqual(ok.status, 0, 'no supabase/ folder → pass');
   assert.match(ok.stdout, /skipped/);
 });
@@ -302,8 +302,8 @@ test('rls-guard reads schema files outside migrations/ and fails when supabase/ 
   const both = fs.mkdtempSync(path.join(os.tmpdir(), 'rls-'));
   fs.mkdirSync(path.join(both, 'supabase/migrations'), { recursive: true });
   fs.mkdirSync(path.join(both, 'supabase/schemas'));
-  fs.writeFileSync(path.join(both, 'supabase/migrations/001.sql'), 'create table a (id int);\n');
-  fs.writeFileSync(path.join(both, 'supabase/schemas/a.sql'), 'create table a (id int);\nalter table a enable row level security;\n');
+  fs.writeFileSync(path.join(both, 'supabase/migrations/001.sql'), 'create table a (id int);\nalter table a enable row level security;\n');
+  fs.writeFileSync(path.join(both, 'supabase/schemas/a.sql'), 'create table a (id int);\n');
   const b = spawnSync('bash', [script, both], { encoding: 'utf8' });
   assert.strictEqual(b.status, 0);
   assert.match(b.stdout, /1 public table\(s\) in 2 file\(s\)/);

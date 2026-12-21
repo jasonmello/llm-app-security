@@ -137,7 +137,8 @@ For any security review, audit or "is this safe" request, follow the skill in
 `.skills/jason/SKILL.md` (load the modules it points to).
 ```
 
-The scripts (`validate-findings.cjs`, `check-honeytokens.cjs`, `rls-guard.sh`)
+The scripts (`ship-gate.cjs`, `validate-findings.cjs`, `check-honeytokens.cjs`,
+`rls-guard.sh`)
 live in the skill's `scripts/` folder wherever it is installed. They need only
 Node 20+ (plus bash and perl for `rls-guard.sh`).
 
@@ -312,7 +313,8 @@ For any security review, audit or "is this safe" request, follow the skill in
 `.skills/jason/SKILL.md` (load the modules it points to).
 ```
 
-Os scripts (`validate-findings.cjs`, `check-honeytokens.cjs`, `rls-guard.sh`)
+Os scripts (`ship-gate.cjs`, `validate-findings.cjs`, `check-honeytokens.cjs`,
+`rls-guard.sh`)
 ficam na pasta `scripts/` da skill, onde quer que ela esteja instalada. Eles só precisam de
 Node 20+ (mais bash e perl para o `rls-guard.sh`).
 
@@ -487,7 +489,8 @@ For any security review, audit or "is this safe" request, follow the skill in
 `.skills/jason/SKILL.md` (load the modules it points to).
 ```
 
-Los scripts (`validate-findings.cjs`, `check-honeytokens.cjs`, `rls-guard.sh`)
+Los scripts (`ship-gate.cjs`, `validate-findings.cjs`, `check-honeytokens.cjs`,
+`rls-guard.sh`)
 están en la carpeta `scripts/` de la skill, dondequiera que esté instalada. Solo necesitan
 Node 20+ (más bash y perl para `rls-guard.sh`).
 

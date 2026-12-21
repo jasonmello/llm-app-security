@@ -6,6 +6,37 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-21
+
+### Fixed
+- **Regression in 0.8.0:** schema files were read after the migrations, so an
+  old `supabase/schema.sql` could hide a migration that turned RLS off.
+  Migrations now have the last word, in `ship-gate.cjs` and `rls-guard.sh`.
+- The ship-gate passed without checking, and now blocks: nested `supabase/`
+  projects in a monorepo (also in `rls-guard.sh`), Supabase used from Python,
+  Flutter, Swift, Kotlin or C# with no schema in the repository, tables created
+  inside `DO` blocks (also in `rls-guard.sh`), public storage buckets (new
+  `SG-DB-PUBLIC-BUCKET`), Firebase rules that let any signed-in user write, and
+  conditions such as `true || …`.
+- Missing rate limits on login routes are found in Go, PHP, Java, Kotlin, C#,
+  Django and Rails, not only in JS/TS, Flask and FastAPI.
+- Secret scan: GitLab, Slack, npm, Hugging Face, SendGrid, Stripe webhook and
+  the remaining GitHub token types.
+- False blocks: `create table if not exists` repeated after RLS was enabled,
+  and policies or views that a later migration drops or fixes.
+- An empty folder no longer passes (`SG-NOTHING-CHECKED`).
+
+### Changed
+- A real key in a `.env` file that git ignores is a warning on a developer's
+  machine instead of a block that could not be waived. In CI and in build or
+  public folders it still blocks.
+- The result lists what was checked and what was not (`checked` and
+  `not_checked` in `--json`).
+
+**Upgrading:** projects that passed may now block. Public buckets that are
+meant to be public go in `.jason/gate.json` → `public_buckets`. Re-copy
+`scripts/ci/ship-gate.cjs` and `scripts/ci/rls-guard.sh` if you vendored them.
+
 ## [0.8.0] - 2026-12-20
 
 ### Fixed
@@ -240,6 +271,7 @@ First public release.
   with an answer key.
 - README in English, Portuguese (Brazil) and Spanish.
 
+[0.8.1]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.8.1
 [0.8.0]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.8.0
 [0.7.1]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.7.1
 [0.7.0]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.7.0

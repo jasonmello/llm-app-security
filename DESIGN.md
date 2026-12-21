@@ -62,7 +62,8 @@ prefix, plus at most 4 more characters. Never the value
 
 **Ship-gate output** (`ship-gate.cjs`): a header line, then one entry per
 issue: tag (`BLOCK`, `WARN` or `WAIVED`), rule id (`SG-…`) and `file:line`,
-then the message and, for a block, the fix. It ends with a result line:
+then the message and, for a block, the fix. Then the `Checked:` and
+`Not checked:` lists. It ends with a result line:
 `Result: PASS — …` or `Result: BLOCKED — N blocker(s). Do not deploy. …`.
 Exit code 1 means do not deploy.
 
