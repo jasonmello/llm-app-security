@@ -60,7 +60,8 @@ by `skills/jason/templates/findings.schema.json` and
 prefix, plus at most 4 more characters. Never the value
 (`skills/jason/SKILL.md` ground rule 5).
 
-**Ship-gate output** (`ship-gate.cjs`): a header line, then one entry per
+**Ship-gate output** (`ship-gate.cjs`): a header line, a `Software type:` line
+per module that applies, then one entry per
 issue: tag (`BLOCK`, `WARN` or `WAIVED`), rule id (`SG-…`) and `file:line`,
 then the message and, for a block, the fix. Then the `Checked:` and
 `Not checked:` lists. It ends with a result line:

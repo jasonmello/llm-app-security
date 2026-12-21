@@ -12,6 +12,9 @@ do the phases sequentially and re-read the code from scratch when verifying.
 
 ## Phase 1 — Recon (map before you hunt)
 
+Name the type of software first and load its module (SKILL.md table): 08 games,
+09 mobile, 10 backends in other languages. Each has its own inventory commands.
+
 Produce `security/architecture.md` with:
 
 - **Stack**: frameworks, runtime, hosting (Vercel, Netlify, Cloudflare,
@@ -61,7 +64,8 @@ Work unit by unit from the ledger, in this order: unauthenticated surfaces
 first; then units touching the most valuable resource (secrets, cross-tenant
 data, money, code execution); then changed files and units left open by a
 prior run. For each unit, check the attack classes that apply, using
-[02-LLM-CODE-PITFALLS.md](02-LLM-CODE-PITFALLS.md) as the checklist:
+[02-LLM-CODE-PITFALLS.md](02-LLM-CODE-PITFALLS.md) and the module for the type
+(08, 09, 10) as the checklist:
 
 | Class | Ask |
 |---|---|
@@ -83,7 +87,8 @@ prior run. For each unit, check the attack classes that apply, using
 | `data-exposure` | Responses or client props carrying more fields than the UI shows? |
 | `file-upload` | Type/size checked server-side, served from another origin, filenames sanitized? |
 | `crypto` | Tokens/OTPs from `Math.random()`, weak password hashing, homemade encryption? |
-| `desktop-mobile` | Electron `nodeIntegration`, `contextIsolation: false`, unsafe IPC, `shell.openExternal` with input; mobile keys in bundle? |
+| `desktop-mobile` | Electron `nodeIntegration`, `contextIsolation: false`, unsafe IPC, `shell.openExternal` with input? Mobile (09): exported components, deep links, WebView bridges, certificate checks, tokens in plain storage? |
+| `game-integrity` | Games (08): can a client decide a result (score, damage, currency, position) that other players, a ranking or money depend on? Sender of each remote call checked? Hidden information sent to everyone? |
 
 **Fingerprints.** Give each root cause a stable id that survives reruns:
 `<category>/<repo-path>/<symbol-or-route>` (e.g.
@@ -98,7 +103,7 @@ root cause → add the locations to that finding; a different cause → its own
 finding. Stop once the question is settled either way.
 
 **With subagents**, give each hunter: `architecture.md` verbatim, its unit ids
-and paths, the relevant 02 sections copied in full (not just their names),
+and paths, the relevant sections of 02 and of the type module copied in full (not just their names),
 classes excluded with reasons, and units owned by other hunters. Group related
 units of one subsystem per hunter. In a full audit add two special hunters:
 one that works through quick-mode items 1–7 literally (a hit is a candidate,
@@ -182,9 +187,11 @@ low: stop hunting, validate what you have, set `run_status: "incomplete"` with
 `incomplete_reason`, and leave unfinished units `pending` or `deferred`. A run
 with pending units is never `complete`.
 
-Severity guide:
+Severity guide (for games, the table in 08 "Severity" comes first; for mobile
+components, links and WebView, 09 §3):
 
-- **critical**: unauthenticated access to all users' data; payment bypass;
+- **critical**: unauthenticated access to all users' data; payment bypass (for
+  currency and items inside a game, the table in 08 decides);
   RCE (including an auto-update fetched over plain HTTP); any real secret key
   granting billable or data access (`service_role`, `sk_live_`,
   OpenAI/Anthropic, AWS, DB URLs with password); IDOR or injection exposing
@@ -193,7 +200,11 @@ Severity guide:
   client-supplied price or amount persisted or charged without the server
   re-deriving it or a verified provider webhook confirming it; prompt
   injection reaching payment or side-effect tools with no confirmation.
-- **high**: account takeover; cross-tenant read/write needing an account;
+- **high**: account takeover; cross-tenant read/write needing an account
+  (one table or action; the whole database is critical, above); a user able to
+  set their own role or tenant (critical when it gives admin over all
+  customers); XXE that returns files or reaches internal services; a WebSocket
+  any site can open with the user's cookie;
   plaintext or reversible password storage (critical if a reachable path dumps
   it); a non-existent or typo-squatted dependency in the manifest; secrets or
   override codes in a system prompt; LLM output rendered as HTML when the

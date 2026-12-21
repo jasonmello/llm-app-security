@@ -9,7 +9,7 @@
     {
       "name": "llm-app-security",
       "source": "./",
-      "description": "J.A.S.O.N. — LLM App Security: defensive security for apps built with LLMs and coding agents"
+      "description": "J.A.S.O.N. — LLM App Security: defensive security for web apps, games, mobile apps and backends built with LLMs and coding agents"
     }
   ]
 }

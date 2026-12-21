@@ -10,6 +10,7 @@ people copy (`skills/jason`). This repository is the skill itself, not an app.
 |---|---|
 | `skills/jason/SKILL.md` | Entry point: modes, pre-deploy check, ground rules, script commands |
 | `skills/jason/01-AUDIT.md` … `07-DEPLOY-GATE.md` | Modules, loaded on demand |
+| `skills/jason/08-GAMES.md`, `09-MOBILE.md`, `10-BACKEND.md` | One checklist per type of software |
 | `skills/jason/scripts/` | Node scripts with no dependencies (`ship-gate.cjs`, `validate-findings.cjs`, `check-honeytokens.cjs`) and `rls-guard.sh` |
 | `skills/jason/templates/` | JSON schemas, CI workflows and runbooks the skill copies into target repos |
 | `examples/vulnerable-vibe-app/` | Benchmark app, **insecure on purpose** |
@@ -58,6 +59,7 @@ CI (`.github/workflows/test.yml`) also validates the plugin and runs gitleaks.
 |---|---|
 | Adding a pitfall or detection rule | `CONTRIBUTING.md`, then the matching module in `skills/jason/` |
 | Changing what the skill says to the user (reports, verdicts, tables) | `DESIGN.md` |
+| Adding a type of software | `TYPES` in `skills/jason/scripts/ship-gate.cjs`, the type table in `skills/jason/SKILL.md`, and the three README tables (tests check them) |
 | Changing a ship-gate rule (`SG-*`) | `skills/jason/07-DEPLOY-GATE.md` and `tests/ship-gate.test.cjs` |
 | Changing a findings field or category | `skills/jason/templates/findings.schema.json` (a test ties it to the 01 class table) |
 | Editing the README | It has English, Português and Español sections: change all three |

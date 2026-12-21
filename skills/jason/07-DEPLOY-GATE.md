@@ -58,7 +58,9 @@ limiter exists, not that it covers every route); missing auth on a route, IDOR
 and business logic need the audit (layer 2). A PASS means "no deterministic
 blockers", not "secure".
 
-The output ends with **Checked** and **Not checked** lists (`checked` and
+The output starts with the type of software it recognized (`types` in `--json`)
+and the module to read for it (08, 09, 10). This never blocks. It ends with
+**Checked** and **Not checked** lists (`checked` and
 `not_checked` in `--json`): how many files each rule read, code in languages no
 rule reads (Swift, Dart, Rust, C++, GDScript…: scanned for secrets only), and
 databases without a rule. Report the second list to the user with the result.

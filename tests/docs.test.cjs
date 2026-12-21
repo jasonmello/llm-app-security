@@ -27,3 +27,29 @@ test('AGENTS.md cites only npm scripts that exist', () => {
   const missing = used.filter((s) => !(s in scripts));
   assert.deepStrictEqual(missing, []);
 });
+
+test('SKILL.md and README cite every module, and only modules that exist', () => {
+  const dir = path.join(root, 'skills/jason');
+  const modules = fs.readdirSync(dir).filter((f) => /^\d\d-[A-Z-]+\.md$/.test(f)).sort();
+  const cited = (text) => [...new Set([...text.matchAll(/\b(\d\d-[A-Z][A-Z-]+[A-Z])\b/g)].map((m) => `${m[1]}.md`))].sort();
+  assert.deepStrictEqual(cited(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8')), modules);
+  // English, Portuguese and Spanish each have a module table.
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  for (const m of modules) assert.strictEqual(readme.split(`| \`${m.replace('.md', '')}\` |`).length - 1, 3, `${m} in the three README tables`);
+  // The gate names only modules that exist.
+  for (const m of cited(fs.readFileSync(path.join(dir, 'scripts/ship-gate.cjs'), 'utf8'))) assert.ok(modules.includes(m), m);
+});
+
+test('links between modules resolve', () => {
+  const dir = path.join(root, 'skills/jason');
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.md'))) {
+    const text = fs.readFileSync(path.join(dir, f), 'utf8');
+    for (const m of text.matchAll(/\]\(((?!https?:|#)[^)#\s]+)/g)) assert.ok(fs.existsSync(path.join(dir, m[1])), `${f} → ${m[1]}`);
+  }
+});
+
+test('SKILL.md description fits the 1024-character limit of the skill format', () => {
+  const text = fs.readFileSync(path.join(root, 'skills/jason/SKILL.md'), 'utf8');
+  const description = text.match(/^description: (.*)$/m)[1];
+  assert.ok(description.length <= 1024, `${description.length} characters`);
+});

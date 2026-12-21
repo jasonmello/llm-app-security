@@ -660,3 +660,59 @@ test('rls-guard.sh agrees with the gate on order, DO blocks and monorepos', () =
   bad.forEach((f, i) => { const r = guard(f); assert.strictEqual(r.status, 1, `bad ${i}: ${r.stdout}${r.stderr}`); });
   good.forEach((f, i) => { const r = guard(f); assert.strictEqual(r.status, 0, `good ${i}: ${r.stdout}${r.stderr}`); });
 });
+
+test('software types: one per platform, several at once, plain web adds none', () => {
+  const types = (files) => run(app(files), { today: TODAY }).types.map((t) => `${t.type}:${t.name}`);
+  const cases = [
+    ['game:Godot', { 'project.godot': 'config_version=5' }],
+    ['game:Unity', { 'ProjectSettings/ProjectVersion.txt': 'm_EditorVersion: 6000.0.1f1' }],
+    ['game:Unreal', { 'My Game.uproject': '{}' }],
+    ['game:Roblox', { 'default.project.json': '{"tree":{"$className":"DataModel"}}' }],
+    ['game:Phaser', { 'package.json': '{"dependencies":{"phaser":"^3.80.0"}}' }],
+    ['mobile:Android', { 'app/src/main/AndroidManifest.xml': '<manifest/>' }],
+    ['mobile:iOS', { 'App.xcodeproj/project.pbxproj': '{ SDKROOT = iphoneos; }' }],
+    ['mobile:Flutter', { 'pubspec.yaml': 'dependencies:\n  flutter:\n    sdk: flutter\n' }],
+    ['mobile:Expo / React Native', { 'package.json': '{"dependencies":{"expo":"~54.0.0"}}' }],
+    ['backend:Go', { 'main.go': 'package main\nfunc main(){ http.HandleFunc("/users", h) }' }],
+    ['backend:Laravel', { 'composer.json': '{"require":{"laravel/framework":"^12.0"}}' }],
+    ['backend:Spring', { 'pom.xml': '<groupId>org.springframework.boot</groupId>' }],
+    ['backend:ASP.NET', { 'Api.csproj': '<Project Sdk="Microsoft.NET.Sdk.Web"></Project>' }],
+    ['backend:Django', { 'manage.py': 'os.environ.setdefault("DJANGO_SETTINGS_MODULE", "x.settings")' }],
+    ['backend:Rails', { Gemfile: "source 'https://rubygems.org'\ngem 'rails', '~> 8.0'\n" }],
+    ['backend:Rust', { 'Cargo.toml': '[dependencies]\naxum = "0.8"\n' }],
+    ['backend:GraphQL / WebSocket / gRPC', { 'package.json': '{"dependencies":{"socket.io":"4"}}' }],
+  ];
+  for (const [want, files] of cases) assert.deepStrictEqual(types(files), [want], want);
+  // A mobile game with its own server is three types, each with its module.
+  const multi = run(app({ 'game/project.godot': '', 'game/android/AndroidManifest.xml': '<manifest/>', 'server/main.go': 'package main\nfunc main(){ http.HandleFunc("/score", h) }' }), { today: TODAY });
+  assert.deepStrictEqual(multi.types.map((t) => t.module), ['08-GAMES.md', '09-MOBILE.md', '10-BACKEND.md']);
+  // Plain web apps, libraries, desktop code and examples add nothing.
+  for (const files of [
+    { 'package.json': '{"dependencies":{"next":"16","react":"19"}}', 'app/page.tsx': 'export default 1' },
+    { 'server.js': "app.get('/x', h)", 'package.json': '{"dependencies":{"express":"5"}}' },
+    { 'go.mod': 'module lib', 'lib.go': 'package lib' },
+    { 'Lib.csproj': '<Project Sdk="Microsoft.NET.Sdk"></Project>' },
+    { 'pubspec.yaml': 'name: cli\n' },
+    { 'App.xcodeproj/project.pbxproj': '{ SDKROOT = macosx; }' },
+    { 'examples/game/project.godot': '', 'a.js': '1' },
+  ]) assert.deepStrictEqual(types(files), [], JSON.stringify(Object.keys(files)));
+  const { format } = require('../skills/jason/scripts/ship-gate.cjs');
+  assert.match(multi.not_checked.join('\n'), /game: .*08-GAMES\.md[\s\S]*mobile: .*09-MOBILE\.md/);
+  assert.match(format(multi), /Software type: game \(Godot\) → 08-GAMES\.md/);
+  assert.strictEqual(run(app({ 'project.godot': '' , 'a.gd': 'x' }), { today: TODAY }).passed, true, 'types never block');
+});
+
+test('rate limit: login pages provided by the framework count (Spring Security, Django, Devise)', () => {
+  const cases = [
+    [{ 'src/Sec.java': 'return http.formLogin(f -> f.loginProcessingUrl("/login")).build();' }, '\nimport io.github.bucket4j.Bucket;'],
+    [{ 'src/Sec.kt': 'http { formLogin { } }' }, '\nimport io.github.bucket4j.Bucket'],
+    [{ 'urls.py': "urlpatterns = [path('accounts/', include('django.contrib.auth.urls'))]" }, "\nINSTALLED_APPS = ['axes']"],
+    [{ 'config/routes.rb': 'devise_for :users' }, '\nRack::Attack.throttle("x")'],
+  ];
+  for (const [files, limiter] of cases) {
+    const [f, t] = Object.entries(files)[0];
+    assert.deepStrictEqual(blocked(files), ['SG-RATE-LIMIT'], f);
+    assert.deepStrictEqual(blocked({ [f]: t + limiter }), [], `${f} with limiter`);
+  }
+  assert.deepStrictEqual(blocked({ 'src/Sec.java': 'return http.formLogin(f -> f.disable()).build(); http.formLogin(AbstractHttpConfigurer::disable);' }), []);
+});

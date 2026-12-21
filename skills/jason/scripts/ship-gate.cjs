@@ -881,6 +881,12 @@ const LANGS = {
 };
 LANGS.kt = { route: new RegExp(`${LANGS.java.route.source}|\\b(?:post|get|put|patch)\\s*\\(\\s*"([^"\\n]{1,200})"\\s*\\)\\s*\\{`, 'g'),
   limiter: new RegExp(`${LANGS.java.limiter.source}|\\binstall\\s*\\(\\s*RateLimit\\b`, 'i') };
+// Login pages the framework provides, with no route in the code.
+const SPRING_LOGIN = /\bformLogin\s*[({](?!\s*(?:\w+\s*->\s*\w+\.disable|\w+::disable|\{?\s*disable))/;
+LANGS.java.login = SPRING_LOGIN;
+LANGS.kt.login = SPRING_LOGIN;
+LANGS.py.login = /django\.contrib\.auth\.urls|\bLoginView\.as_view\s*\(/;
+LANGS.rb.login = /^\s*devise_for\b/m;
 const TEST_FILE = /\.(test|spec)\.|_(test|spec)\.(go|rb|py)$|(^|\/)test_[^/]*\.py$|Tests?\.(java|kt|cs|php)$|(^|\/)src\/test\/|^spec\//;
 
 function checkRateLimit(ctx) {
@@ -913,18 +919,19 @@ function checkRateLimit(ctx) {
     const langRoutes = lang ? [...text.matchAll(lang.route)].map((m) => m.slice(1).find(Boolean) || '') : [];
     const usesLlm = LLM_CALL.test(text);
     if (usesLlm && !llmAnywhere) llmAnywhere = r;
-    const isRoute = langRoutes.length > 0 || ROUTE_DEF.test(text) || /(^|\/)(app|pages|src\/app|src\/pages)\/api\//.test(r) || /(^|\/)supabase\/functions\//.test(r);
+    const builtInLogin = !!(lang && lang.login && lang.login.test(text));
+    const isRoute = builtInLogin || langRoutes.length > 0 || ROUTE_DEF.test(text) || /(^|\/)(app|pages|src\/app|src\/pages)\/api\//.test(r) || /(^|\/)supabase\/functions\//.test(r);
     if (!isRoute) continue;
     if (!firstRoute) firstRoute = r;
     const reasons = [];
-    if (AUTH_PATH.test(r) || langRoutes.some((x) => AUTH_PATH.test(x)) || [...text.matchAll(/['"`](\/[^'"`\s]{0,200})['"`]/g)].some((m) => AUTH_PATH.test(m[1]))) reasons.push('auth');
+    if (builtInLogin || AUTH_PATH.test(r) || langRoutes.some((x) => AUTH_PATH.test(x)) || [...text.matchAll(/['"`](\/[^'"`\s]{0,200})['"`]/g)].some((m) => AUTH_PATH.test(m[1]))) reasons.push('auth');
     if (usesLlm) reasons.push('LLM');
     if (reasons.length) sensitive.set(r, reasons);
   }
   if (llmAnywhere && firstRoute && ![...sensitive.values()].some((v) => v.includes('LLM'))) {
     sensitive.set(firstRoute, [...(sensitive.get(firstRoute) || []), `LLM via ${llmAnywhere}`]);
   }
-  if (read) ctx.checked.push(`rate limits: ${read} server-side source file(s), ${sensitive.size} with a login or LLM route`);
+  if (read) ctx.checked.push(`rate limits: ${read} source file(s) searched for routes, ${sensitive.size} with a login or LLM route`);
   if (evidence.length) {
     if (sensitive.size) ctx.declarations.push(`rate limiter found in ${evidence.slice(0, 3).join(', ')} (applies repo-wide; confirm it covers: ${[...sensitive.keys()].slice(0, 5).join(', ')})`);
     return;
@@ -1037,6 +1044,51 @@ function loadConfig(root, errors) {
   return { config, configFile, baitHashes };
 }
 
+// ---------- software type ----------
+// Names what the project is, so the reviewer loads the matching module.
+// Informative only: never blocks. `path` alone, or `path` plus `text`, matches.
+const deps = (...names) => new RegExp(`"(?:${names.join('|')})"\\s*:`);
+const TYPES = [
+  ['game', 'Godot', /(^|\/)project\.godot$/],
+  ['game', 'Unity', /(^|\/)ProjectSettings\/ProjectVersion\.txt$/],
+  ['game', 'Unreal', /\.uproject$/],
+  ['game', 'Roblox', /(^|\/)[\w.-]+\.project\.json$/, /"\$className"\s*:\s*"DataModel"/],
+  ['game', 'Defold', /(^|\/)game\.project$/],
+  ['game', 'Phaser', /(^|\/)package\.json$/, deps('phaser')],
+  ['game', 'Bevy', /(^|\/)Cargo\.toml$/, /^\s*bevy\s*=/m],
+  ['game', 'pygame', /(^|\/)(requirements[\w.-]*\.txt|pyproject\.toml)$/, /^\s*["']?pygame/m],
+  ['mobile', 'Android', /(^|\/)AndroidManifest\.xml$/],
+  ['mobile', 'iOS', /\.xcodeproj\/project\.pbxproj$/, /SDKROOT = iphoneos|IPHONEOS_DEPLOYMENT_TARGET/],
+  ['mobile', 'Flutter', /(^|\/)pubspec\.yaml$/, /sdk:\s*flutter\b/],
+  ['mobile', 'Expo / React Native', /(^|\/)package\.json$/, deps('expo', 'react-native')],
+  ['backend', 'Go', /\.go$/, 'route'],
+  ['backend', 'Laravel', /(^|\/)composer\.json$/, /"laravel\/(?:framework|lumen-framework)"/],
+  ['backend', 'Symfony', /(^|\/)composer\.json$/, /"symfony\/framework-bundle"/],
+  ['backend', 'Spring', /(^|\/)(pom\.xml|build\.gradle(\.kts)?|libs\.versions\.toml)$/, /org\.springframework\b/],
+  ['backend', 'Ktor', /(^|\/)(build\.gradle(\.kts)?|libs\.versions\.toml)$/, /ktor[-.:]server/],
+  ['backend', 'ASP.NET', /\.csproj$/, /Microsoft\.NET\.Sdk\.Web\b/],
+  ['backend', 'Django', /(^|\/)manage\.py$/, /DJANGO_SETTINGS_MODULE/],
+  ['backend', 'Rails', /(^|\/)Gemfile$/, /^\s*gem\s+['"]rails['"]/m],
+  ['backend', 'Rust', /(^|\/)Cargo\.toml$/, /^\s*(?:axum|actix-web|rocket|warp|poem|tonic)\s*=/m],
+  ['backend', 'GraphQL / WebSocket / gRPC', /(^|\/)package\.json$/, deps('graphql', '@apollo/server', 'graphql-yoga', 'ws', 'socket\\.io', '@grpc/grpc-js')],
+];
+const TYPE_MODULE = { game: '08-GAMES.md', mobile: '09-MOBILE.md', backend: '10-BACKEND.md' };
+function detectTypes(ctx) {
+  const found = new Map();
+  for (const f of ctx.files) {
+    const r = rel(ctx.root, f);
+    if (NON_PROD_DIR.test(r) || CLIENT_BUILD.test(r) || ctx.skip(r)) continue;
+    for (const [type, name, file, text] of TYPES) {
+      if (found.has(name) || !file.test(r)) continue;
+      if (text === 'route') { if (TEST_FILE.test(r) || !(textOf(f) || '').match(LANGS.go.route)) continue; }
+      else if (text && !text.test(textOf(f) || '')) continue;
+      found.set(name, { type, name, file: r, module: TYPE_MODULE[type] });
+    }
+  }
+  const order = TYPES.map((t) => t[1]);
+  return [...found.values()].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+}
+
 // ---------- coverage ----------
 // Says what no rule looked at, so a PASS is never read as more than it is.
 function noteUnchecked(ctx) {
@@ -1051,6 +1103,8 @@ function noteUnchecked(ctx) {
     const ext = path.extname(f);
     byExt.set(ext, (byExt.get(ext) || 0) + 1);
   }
+  const own = { game: 'who decides scores, damage, currency and purchases; remote calls; saves and mods', mobile: 'exported components, deep links, WebView, certificate checks, storage on the device' };
+  for (const type of new Set(ctx.types.map((t) => t.type))) if (own[type]) ctx.notChecked.push(`${type}: ${own[type]} (read ${TYPE_MODULE[type]})`);
   if (byExt.size) ctx.notChecked.push(`code in ${[...byExt].sort((a, b) => b[1] - a[1]).map(([e, n]) => `${n} ${e}`).join(', ')} file(s): scanned for secrets only`);
   if (!ctx.checked.some((c) => /^(Supabase|Firebase)/.test(c))) ctx.notChecked.push('database access rules: no Supabase schema or Firebase rules read; any other database needs a manual review');
   ctx.notChecked.push('missing login on a route, access to another user\'s data, business logic: need the audit');
@@ -1081,11 +1135,12 @@ function run(root, opts = {}) {
   checkFirebaseRules(ctx);
   checkRateLimit(ctx);
   checkFindings(ctx);
+  ctx.types = detectTypes(ctx);
   noteUnchecked(ctx);
   applyWaivers(ctx, errors);
   const all = [...items, ...errors];
   const blockers = all.filter((i) => i.level === 'block' && !i.waived);
-  return { root, today, passed: blockers.length === 0, blockers: blockers.length, items: all,
+  return { root, today, types: ctx.types, passed: blockers.length === 0, blockers: blockers.length, items: all,
     ignored: ignore, honeytokens: ctx.baitHits, declarations: ctx.declarations,
     checked: ctx.checked, not_checked: ctx.notChecked };
 }
@@ -1093,6 +1148,10 @@ function run(root, opts = {}) {
 function format(res) {
   const out = [`J.A.S.O.N. ship-gate — ${res.root}`];
   const order = { block: 0, warn: 1 };
+  for (const module of new Set(res.types.map((t) => t.module))) {
+    const same = res.types.filter((t) => t.module === module);
+    out.push(`Software type: ${same[0].type} (${same.map((t) => t.name).join(', ')}) → ${module}`);
+  }
   const sorted = [...res.items].sort((a, b) => (a.waived ? 1 : 0) - (b.waived ? 1 : 0) || order[a.level] - order[b.level]);
   for (const i of sorted) {
     const tag = i.waived ? 'WAIVED' : i.level === 'block' ? 'BLOCK ' : 'WARN  ';
@@ -1108,7 +1167,7 @@ function format(res) {
   if (res.checked.length) out.push('Checked:', ...res.checked.map((c) => `  - ${c}`));
   if (res.not_checked.length) out.push('Not checked:', ...res.not_checked.map((c) => `  - ${c}`));
   out.push(res.passed
-    ? 'Result: PASS — no blockers. Deterministic checks only; the J.A.S.O.N. pre-deploy check covers the rest.'
+    ? 'Result: PASS — no blockers in what was checked. Read "Not checked" above; the J.A.S.O.N. pre-deploy check covers the rest.'
     : `Result: BLOCKED — ${res.blockers} blocker(s). Do not deploy. Fix them; shipping anyway needs a human decision recorded in .jason/waivers.json (reason, owner, expires).`);
   return out.join('\n');
 }

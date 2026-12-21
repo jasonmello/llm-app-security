@@ -1,30 +1,45 @@
 ---
 name: jason
-description: J.A.S.O.N. (Just Audit, Secure, Observe, Notify) — LLM App Security. Defensive security for software built with LLMs and coding agents. Pre-deploy "think like an attacker" check with a deterministic ship-gate that blocks deploys (secrets, open database rules, missing rate limits), full audit of AI-generated code (secrets, auth, IDOR, Supabase/Firebase rules, injection, LLM/agent tools, supply chain), PR quality gates, passive honeytokens/canaries that alert when an intruder or hijacked agent uses fake credentials, and repo defense against prompt injection aimed at coding agents. Use for security audits or reviews, "is my app safe", "review as if you wanted to break in", exposed API keys, routes without login, database rules, honeytokens/canary tokens/password.txt bait, prompt-injection defense, CI security gates, blocking a deploy, "before the first deploy", or securing a release.
+description: J.A.S.O.N. (Just Audit, Secure, Observe, Notify) — LLM App Security. Defensive security for any software, especially when written with coding agents: web apps, games (Godot, Unity, Unreal, Roblox), mobile (Android, iOS, Flutter, React Native) and backends in any language. Pre-deploy "think like an attacker" check with a deterministic ship-gate that blocks deploys, full audit (secrets, auth, IDOR, Supabase/Firebase rules, injection, LLM/agent tools, cheating, in-app purchases, supply chain), PR quality gates, passive honeytokens that alert when an intruder or hijacked agent uses fake credentials, and repo defense against prompt injection. Use for security audits or reviews, "is my app safe", "is my game safe", "review as if you wanted to break in", exposed API keys, routes without login, database rules, honeytokens/canary tokens/password.txt bait, prompt-injection defense, CI security gates, blocking a deploy, "before the first deploy", or securing a release.
 ---
 
 # J.A.S.O.N. — LLM App Security
 
 **J**ust **A**udit, **S**ecure, **O**bserve, **N**otify.
 
-A defensive skill for apps that were written fast, often by an AI. Load only
-the modules the request needs.
+A defensive skill for software that was written fast, often by an AI. Load only
+the modules the request and the type of software need.
 
 | Need | Module |
 |---|---|
-| Find vulnerabilities in the code | [01-AUDIT.md](01-AUDIT.md) + [02-LLM-CODE-PITFALLS.md](02-LLM-CODE-PITFALLS.md) |
+| Find vulnerabilities in the code (pre-deploy check: 02 in full and the 01 severity guide) | [01-AUDIT.md](01-AUDIT.md) + [02-LLM-CODE-PITFALLS.md](02-LLM-CODE-PITFALLS.md) |
 | Detect intruders / hijacked agents with bait | [03-HONEYTOKENS.md](03-HONEYTOKENS.md) |
 | Stop the repo from steering coding agents | [04-AGENT-DEFENSE.md](04-AGENT-DEFENSE.md) |
 | Release checklist, dependency hygiene, secret-scanning setup | [05-RELEASE-SUPPLY-CHAIN.md](05-RELEASE-SUPPLY-CHAIN.md) |
 | CI workflow, PR gates, merge blocking, authz tests, security acceptance criteria | [06-PR-GATES.md](06-PR-GATES.md) |
 | Block deploys on critical findings (ship-gate), waivers | [07-DEPLOY-GATE.md](07-DEPLOY-GATE.md) |
 
+**Then add the module for the type of software.** The ship-gate prints it
+(`Software type: …`); without the script, use the signs below. A project can
+match several rows: a mobile game with its own server loads all three. A plain
+web app on JS/TS or Flask/FastAPI needs none of them.
+
+| Type | Signs | Module |
+|---|---|---|
+| Game | `project.godot`, Unity `ProjectSettings/`, `*.uproject`, a Roblox place, Phaser, Bevy, pygame, or rules, scores and matches in any code | [08-GAMES.md](08-GAMES.md) |
+| Mobile app | `AndroidManifest.xml`, an iOS Xcode project, Flutter, Expo or React Native | [09-MOBILE.md](09-MOBILE.md) |
+| Backend in another language or protocol | Go, PHP, Java, Kotlin, C#, Django, Ruby, Rust or C++ serving requests; GraphQL, WebSocket, gRPC or queues in any language | [10-BACKEND.md](10-BACKEND.md) |
+
+No module covers it (desktop beyond Electron, cloud and infrastructure, browser
+extensions, smart contracts, firmware)? Use 01 and 02 for what applies, and say
+in "What I did not check" that this type has no checklist here.
+
 Modes:
 
 - **Pre-deploy check** (below): read-only review plus the ship-gate result,
   answer in chat. Run it before the **first** deploy, not at launch: by launch
   the app already has a public URL and users.
-- **Full audit** = 01 + 02, writes `security/`.
+- **Full audit** = 01 + 02 + the modules for the type, writes `security/`.
 - **Scoped audit** = the full audit limited to named paths, a subsystem or a
   diff ("audit this PR", "only the payments code"); everything else is
   `out_of_scope` and the report says it is partial (01 "Repeat and scoped runs").
@@ -58,10 +73,14 @@ auth, data rules and config, and say what you skipped. Reading `.env` is part
 of the audit; ground rules 5 and 8 govern what you output.
 
 Think like an attacker with a browser and the public URL. Check the big three,
-then the usual suspects. Not a web app? Map them: desktop routes = IPC
-handlers (validate `event.senderFrame`, no raw paths or commands from the
-renderer); mobile routes = deep links plus backend API; data = backend rules
-plus local storage. Write "not applicable: <reason>" when one does not apply.
+then the usual suspects. Does a row of the type table match, also
+for a web app with a Go or Java server? Read that module first (08, 09, 10).
+Then map the three when it is not a web app. Mobile: routes = deep links, exported
+components and the backend API; data = backend rules plus local storage. Game:
+routes = remote calls a client can trigger; data = saves, rankings and
+inventory. Desktop: routes = IPC handlers (validate `event.senderFrame`, no raw
+paths or commands from the renderer). Write "not applicable: <reason>" when one
+does not apply.
 
 1. **Exposed API keys**: code, git history, `.env*` committed, client bundle
    env prefixes, `dist/`/`build/`, mobile config, logs, system prompts.
@@ -87,6 +106,8 @@ plus local storage. Write "not applicable: <reason>" when one does not apply.
    login/OTP/LLM/money endpoints that are otherwise authenticated; CORS
    reflecting origins with cookie auth; debug output in production. Check the
    condition, not the pattern: see 02 §8 "usually not findings".
+   For a game, mobile app or other backend, also go through the numbered
+   sections of its module; findings go in the same table.
 5. **App is an agent or calls tools**: report a missing out-of-model
    confirmation for side-effecting tools (send, pay, delete, write) as one row
    at the dispatch loop's file:line. Report each per-tool defect as its own
@@ -121,7 +142,8 @@ plus local storage. Write "not applicable: <reason>" when one does not apply.
    each ignore_paths entry and each declared limiter. Flag waivers or gate
    config changed in the diff under review.
 2. Table ordered by severity (scale in [01-AUDIT.md](01-AUDIT.md) phase 4):
-   `# · severity · what · where (file:line) · how to fix · effort`.
+   `# · severity · what · where (file:line) · how to fix · effort`. Add the
+   category only when the user asks.
    Effort in rough time (10 min, 1 h, 1 day). One row per root cause: when
    one cause needs changes in several places (a secret's `NEXT_PUBLIC_` name
    plus its client-side use; a handler check plus a middleware matcher gap),
