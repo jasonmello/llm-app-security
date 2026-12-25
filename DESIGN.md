@@ -46,7 +46,8 @@ that text looks and sounds, taken from `skills/jason/SKILL.md`,
    Inferred rows are marked "(inferred)" in the user's language.
 3. **What I did not check**, with owner checks written as a click path plus
    the `file:line` that makes them matter.
-4. Suggested fix order, ending with "which fixes should I apply?".
+4. Suggested fix order, ending with "which fixes should I apply?". If the
+   terms of use lack the clause in 05 §5, one line says so before that question.
 
 **Full audit** writes `security/REPORT.md` in the user's language, ordered by
 severity, each finding with its fix, plus the JSON files whose shape is fixed

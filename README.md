@@ -40,7 +40,7 @@ a part of the skill:
 | `02-LLM-CODE-PITFALLS` | The typical failures of AI-generated code: secrets, auth only in the UI, IDOR, Supabase/Firebase rules, injection, LLM tool loops, hallucinated packages… |
 | `03-HONEYTOKENS` | Passive bait (e.g. `password.txt` with a fake AWS key from [Canarytokens](https://canarytokens.org)) that alerts you when someone, or a hijacked agent, tries to use it. |
 | `04-AGENT-DEFENSE` | Protects the repository against hidden instructions aimed at agents; rules for `AGENTS.md`/`CLAUDE.md`; permissions and sandboxing. |
-| `05-RELEASE-SUPPLY-CHAIN` | Secret scanning, dependency hygiene, release checklist. |
+| `05-RELEASE-SUPPLY-CHAIN` | Secret scanning, dependency hygiene, release checklist, and a terms-of-use clause against copying, reverse engineering and scraping. |
 | `06-PR-GATES` | PR quality gates in three tiers (free starter → enterprise with SonarQube/Wiz): merge blocking, authorization tests, SAST, coverage on sensitive code, RLS guard, DAST, security acceptance criteria for a QA agent, and protecting CI itself from agents. |
 | `07-DEPLOY-GATE` | **Blocks the deploy** instead of listing warnings: `ship-gate.cjs` (one file, zero dependencies) fails on exposed secrets, open Supabase/Firebase rules, auth or LLM endpoints without rate limiting, and unhandled critical findings. Conscious exceptions go in an expiring waiver file. |
 
@@ -215,7 +215,7 @@ da skill:
 | `02-LLM-CODE-PITFALLS` | As falhas típicas de código gerado por IA: segredos expostos, autenticação só na UI, IDOR, regras do Supabase/Firebase, injection, loops de ferramentas do LLM, pacotes alucinados… |
 | `03-HONEYTOKENS` | Iscas passivas (por exemplo, um `password.txt` com uma chave AWS falsa do [Canarytokens](https://canarytokens.org)) que te avisam quando alguém, ou um agente sequestrado, tenta usá-las. |
 | `04-AGENT-DEFENSE` | Protege o repositório contra instruções escondidas direcionadas a agentes; regras para `AGENTS.md`/`CLAUDE.md`; permissões e sandboxing. |
-| `05-RELEASE-SUPPLY-CHAIN` | Secret scanning, higiene de dependências, checklist de release. |
+| `05-RELEASE-SUPPLY-CHAIN` | Secret scanning, higiene de dependências, checklist de release e uma cláusula para os termos de uso contra cópia, engenharia reversa e raspagem. |
 | `06-PR-GATES` | Quality gates de PR em três níveis (do inicial gratuito ao enterprise com SonarQube/Wiz): bloqueio de merge, testes de autorização, SAST, cobertura em código sensível, guarda de RLS, DAST, critérios de aceite de segurança para um agente de QA e proteção do próprio CI contra agentes. |
 | `07-DEPLOY-GATE` | **Barra o deploy** em vez de listar avisos: o `ship-gate.cjs` (um arquivo, zero dependências) falha com segredos expostos, regras abertas no Supabase/Firebase, endpoints de auth ou LLM sem rate limit e achados críticos não resolvidos. Exceções conscientes vão num arquivo de waivers com data de validade. |
 
@@ -391,7 +391,7 @@ una parte de la skill:
 | `02-LLM-CODE-PITFALLS` | Las fallas típicas del código generado por IA: secretos, autenticación solo en la interfaz, IDOR, reglas de Supabase/Firebase, inyección, bucles de herramientas del LLM, paquetes alucinados… |
 | `03-HONEYTOKENS` | Señuelos pasivos (p. ej., `password.txt` con una clave falsa de AWS de [Canarytokens](https://canarytokens.org)) que te alertan cuando alguien, o un agente secuestrado, intenta usarlos. |
 | `04-AGENT-DEFENSE` | Protege el repositorio contra instrucciones ocultas dirigidas a agentes; reglas para `AGENTS.md`/`CLAUDE.md`; permisos y sandboxing. |
-| `05-RELEASE-SUPPLY-CHAIN` | Escaneo de secretos, higiene de dependencias, checklist de lanzamiento. |
+| `05-RELEASE-SUPPLY-CHAIN` | Escaneo de secretos, higiene de dependencias, checklist de lanzamiento y una cláusula para los términos de uso contra la copia, la ingeniería inversa y el scraping. |
 | `06-PR-GATES` | Quality gates de PR en tres niveles (inicial gratuito → enterprise con SonarQube/Wiz): bloqueo de merge, pruebas de autorización, SAST, cobertura en código sensible, guardia de RLS, DAST, criterios de aceptación de seguridad para un agente de QA y protección del propio CI frente a agentes. |
 | `07-DEPLOY-GATE` | **Frena el deploy** en lugar de listar avisos: `ship-gate.cjs` (un archivo, cero dependencias) falla con secretos expuestos, reglas abiertas en Supabase/Firebase, endpoints de auth o LLM sin rate limit y hallazgos críticos sin resolver. Las excepciones conscientes van en un archivo de waivers con fecha de vencimiento. |
 

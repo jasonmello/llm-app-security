@@ -1,4 +1,4 @@
-# 05 — Release checklist, dependency hygiene, secret scanning
+# 05 — Release checklist, dependency hygiene, secret scanning, terms of use
 
 Habits and settings that keep secrets and bad packages out. The CI workflow
 itself lives in [06-PR-GATES.md](06-PR-GATES.md) (one file, not two). Ask the
@@ -65,3 +65,70 @@ osv-scanner, add `npm audit --omit=dev --audit-level=high` to its
       (`npm publish --provenance`, GitHub artifact attestations).
 - [ ] Containers publish no internal ports (database, cache, dashboard) to
       the internet (02 §9 "Published container ports").
+- [ ] Terms of use forbid copying, reverse engineering, scraping and reuse of
+      the code (§5), in every language the product has.
+
+## 5. Terms of use: copying, reverse engineering, scraping
+
+Every product that goes public (site, app, SaaS, game) needs this clause in
+its terms of use. Check it when you write or change terms, and before a
+release:
+
+1. Find the terms: pages, routes, app store texts, docs, every language.
+2. Look for all four bans: copying, reverse engineering, scraping, and using
+   the code as the basis for another product. One missing: propose the text
+   below. No terms at all: say so and offer to draft them.
+3. Adapt the product name and voice. Merge with a ban the terms already have
+   instead of repeating it. Write only after the user approves.
+
+**English**
+
+> You may not copy, decompile, disassemble or reverse engineer [product], or
+> try to obtain its source code. You may not use its code, the structure of
+> its code or its content as a basis or inspiration for another product, by
+> hand or with AI tools. You may not use bots, scraping or other automated
+> means to extract data or content without our written permission. Search
+> engines may index the public pages. This does not limit what the law allows
+> or the rights given by open source licenses.
+
+**Português (Brasil)**
+
+> Você não pode copiar, descompilar, desmontar nem fazer engenharia reversa
+> do [produto], nem tentar obter o código-fonte dele. Também não pode usar o
+> código, a estrutura do código ou o conteúdo como base ou inspiração para
+> outro produto, à mão ou com ferramentas de IA. Não pode usar robôs, raspagem
+> (scraping) ou outro meio automatizado para extrair dados ou conteúdo sem
+> nossa autorização por escrito. Buscadores podem indexar as páginas públicas.
+> Isso não limita o que a lei permite nem os direitos dados por licenças de
+> código aberto.
+
+**Español**
+
+> No puedes copiar, descompilar, desensamblar ni aplicar ingeniería inversa a
+> [producto], ni intentar obtener su código fuente. Tampoco puedes usar el
+> código, la estructura del código o el contenido como base o inspiración para
+> otro producto, a mano o con herramientas de IA. No puedes usar bots, scraping
+> u otro medio automatizado para extraer datos o contenido sin nuestra
+> autorización por escrito. Los buscadores pueden indexar las páginas públicas.
+> Esto no limita lo que la ley permite ni los derechos que dan las licencias de
+> código abierto.
+
+Exceptions:
+
+- **Open source projects:** never add the clause to the `LICENSE` or restrict
+  the code; it contradicts the license. It can cover only the hosted service,
+  the brand and content outside the license.
+- **Third-party content under an open license** (CC BY texts, open data): say
+  in the clause that it follows its own license.
+- **Public API or data export:** say that use through them is allowed.
+
+Limits, to tell the user:
+
+- The clause is a contract term, not a control. It stops nobody by itself:
+  keep secrets and rules on the server, rate limit, and do not serve source
+  maps.
+- It binds people who accepted the terms. Ask for acceptance at sign-up or
+  purchase and link the terms in the footer.
+- Copyright protects code and content, not ideas or features, so the clause
+  talks about code. Some laws allow decompiling for interoperability whatever
+  the terms say. A lawyer should review the final text.
