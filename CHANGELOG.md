@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Terms-of-use clause that forbids copying, reverse engineering, scraping and
+  using the code as the basis for another product, in English, Portuguese and
+  Spanish (05 §5). The pre-deploy check says when a public product lacks it,
+  without changing the verdict.
+
 ## [0.8.1] - 2026-12-21
 
 ### Fixed
