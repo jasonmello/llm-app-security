@@ -68,6 +68,27 @@ Ready-to-copy workflow: [templates/pr-gates.yml](templates/pr-gates.yml)
   no `paths:` filters on required workflows; never interpolate untrusted
   event fields (`${{ github.event.issue.title }}`, PR title/body, branch
   names) directly into `run:` — pass them through `env:` and quote them.
+- **Cloud login from CI (OIDC)**: prefer it to long-lived cloud keys, but read the
+  cloud side. The role must check `aud` and the exact `sub`: repository plus branch
+  or environment (`repo:org/app:environment:production`). `repo:org/*` lets any
+  repository of the organization deploy, and no `sub` check lets in any
+  repository on GitHub. Repositories created, renamed or transferred after July 15,
+  2026 send IDs in it (`repo:org@123/app@456:…`): copy the real value instead of
+  widening the match. `id-token: write` goes on the deploy job only. The trust
+  policy is often outside the repo: owner check.
+- **Cache poisoning**: a job that runs code from a PR must not write a cache that a
+  release job restores. GitHub gives read-only cache access on the default branch
+  to events such as `pull_request_target`, `issue_comment` and `workflow_run`, and
+  isolates `pull_request` caches; flag a `cache-mode` that gives write access
+  back. Release and deploy jobs build without a restored cache. The same goes for
+  artifacts: a `workflow_run` job treats what a PR run uploaded as data and never executes it.
+- **Self-hosted runners**: never on a public repository, where anyone can open a PR
+  that runs on the machine. On private ones, use a fresh machine per job, with no
+  cloud role of its own and no route to production, and a separate runner group for
+  deploys. A runner on the production server is a finding.
+- Not findings in these three: a role limited to one branch or environment, a cache
+  used only by test jobs, a self-hosted runner on a private repository where
+  everyone who can open a PR may already deploy.
 - **Merge queue**: required workflows must also trigger on `merge_group:`;
   skip PR-only jobs there with `if:`.
 - **Dependabot/Renovate auto-merge** only for patch updates of dev
@@ -103,6 +124,11 @@ them; tests encode them):
       views use `security_invoker = true`; `security definer` functions are not
       executable by `anon` unless intended; storage buckets private with
       policies scoped to `auth.uid()`; no `using (true)` on user data.
+- [ ] A webhook with a missing or wrong signature gets 400/401; the same event sent
+      20 times in parallel has one effect; a different amount releases nothing.
+- [ ] A URL field refuses `http://169.254.169.254/`, `http://localhost/` and a link
+      that redirects to them, without showing the response.
+- [ ] An uploaded `.svg` or `.html` never runs on the app's domain.
 - [ ] No new secret in client code or env vars with public prefixes.
 - [ ] LLM features: user content cannot trigger side-effect tools without confirmation.
 - [ ] Tools the app exposes (MCP, WebMCP): every `readOnlyHint` tool has a

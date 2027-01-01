@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- 02 §11: how to find and fix server-side requests to a URL the user chose
+  (SSRF, with tested Node code), webhooks, file uploads, CSP and OAuth
+  integrations, with what is not a finding.
+- 02 §4: Postgres outside Supabase's API, where the app's role skips RLS.
+- 06 §3: cloud login from CI (OIDC), cache poisoning and self-hosted runners.
+- 06 §4: acceptance criteria for webhooks, URL fields and uploads.
+
+### Changed
+- The severity guide covers forged webhooks, cloud roles open to other
+  repositories and stored OAuth tokens.
+
 ## [0.9.0] - 2027-01-01
 
 ### Added
