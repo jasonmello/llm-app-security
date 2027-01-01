@@ -1,6 +1,6 @@
 ---
 name: jason
-description: J.A.S.O.N. (Just Audit, Secure, Observe, Notify) — LLM App Security. Defensive security for any software, especially when written with coding agents: web apps, games (Godot, Unity, Unreal, Roblox), mobile (Android, iOS, Flutter, React Native) and backends in any language. Pre-deploy "think like an attacker" check with a deterministic ship-gate that blocks deploys, full audit (secrets, auth, IDOR, Supabase/Firebase rules, injection, LLM/agent tools, cheating, in-app purchases, supply chain), PR quality gates, passive honeytokens that alert when an intruder or hijacked agent uses fake credentials, and repo defense against prompt injection. Use for security audits or reviews, "is my app safe", "is my game safe", "review as if you wanted to break in", exposed API keys, routes without login, database rules, honeytokens/canary tokens/password.txt bait, prompt-injection defense, CI security gates, blocking a deploy, "before the first deploy", or securing a release.
+description: J.A.S.O.N. (Just Audit, Secure, Observe, Notify) — LLM App Security. Defensive security for software written with coding agents: web apps, games (Godot, Unity, Unreal, Roblox), mobile (Android, iOS, Flutter, React Native) and backends in any language. Pre-deploy "think like an attacker" check with a deterministic ship-gate that blocks deploys, full audit (secrets, auth, IDOR, Supabase/Firebase rules, injection, LLM/agent tools, cheating, in-app purchases, supply chain), PR quality gates, passive honeytokens that alert when an intruder or hijacked agent uses fake credentials, and repo defense against prompt injection. Use for security audits or reviews, "is my app safe", "is my game safe", "review as if you wanted to break in", exposed API keys, routes without login, database rules, honeytokens/canary tokens/password.txt bait, prompt-injection defense, CI security gates, blocking a deploy, "before the first deploy", securing a release, or terms of use that forbid copying, reverse engineering and scraping.
 ---
 
 # J.A.S.O.N. — LLM App Security
@@ -15,7 +15,7 @@ the modules the request and the type of software need.
 | Find vulnerabilities in the code (pre-deploy check: 02 in full and the 01 severity guide) | [01-AUDIT.md](01-AUDIT.md) + [02-LLM-CODE-PITFALLS.md](02-LLM-CODE-PITFALLS.md) |
 | Detect intruders / hijacked agents with bait | [03-HONEYTOKENS.md](03-HONEYTOKENS.md) |
 | Stop the repo from steering coding agents | [04-AGENT-DEFENSE.md](04-AGENT-DEFENSE.md) |
-| Release checklist, dependency hygiene, secret-scanning setup | [05-RELEASE-SUPPLY-CHAIN.md](05-RELEASE-SUPPLY-CHAIN.md) |
+| Release checklist, dependency hygiene, secret-scanning setup, terms-of-use clause against copying, reverse engineering and scraping | [05-RELEASE-SUPPLY-CHAIN.md](05-RELEASE-SUPPLY-CHAIN.md) |
 | CI workflow, PR gates, merge blocking, authz tests, security acceptance criteria | [06-PR-GATES.md](06-PR-GATES.md) |
 | Block deploys on critical findings (ship-gate), waivers | [07-DEPLOY-GATE.md](07-DEPLOY-GATE.md) |
 
@@ -161,6 +161,13 @@ does not apply.
 4. Suggested fix order: rotate confirmed real secrets first, then confirmed
    criticals and highs, then inferred items and the rest. End with: which
    fixes should I apply?
+
+**Terms of use.** If the product is or will be public, check its terms for the
+clause in [05 §5](05-RELEASE-SUPPLY-CHAIN.md). If it is missing, or there are no
+terms, say so in one line before the closing question and offer the text. It is
+a recommendation, not a finding: it has no severity and never changes the
+verdict. Skip it for open source code with no hosted service. Whenever you write
+or edit terms of use, include the clause.
 
 If the project has no deploy gate yet, offer to set one up (07) so these
 blockers stop the deploy instead of being a list. If you found a critical or

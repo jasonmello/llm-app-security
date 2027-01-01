@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.9.0] - 2026-12-21
+## [0.9.0] - 2027-01-01
 
 ### Added
 - `08-GAMES.md`: what the server must decide, remote calls in Godot, Unity,
@@ -19,6 +19,10 @@ All notable changes to this project are documented here. The format follows
 - The ship-gate names the type of software and the module to read (`types` in
   `--json`). It never blocks on it. The same table is in `SKILL.md`.
 - `game-integrity` category in the audit and in `findings.schema.json`.
+- Terms-of-use clause that forbids copying, reverse engineering, scraping and
+  using the code as the basis for another product, in English, Portuguese and
+  Spanish (05 §5). The pre-deploy check says when a public product lacks it,
+  without changing the verdict.
 
 ### Changed
 - The ship-gate's "Not checked" list names what a game or mobile app still needs
