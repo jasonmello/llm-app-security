@@ -6,11 +6,36 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2027-01-01
+
 ### Added
+- `08-GAMES.md`: what the server must decide, remote calls in Godot, Unity,
+  Unreal and Roblox, rankings, in-game purchases, saves and mods that run code.
+- `09-MOBILE.md`: Android, iOS, Flutter, React Native and Expo. The mobile text
+  of 02 §10 moved here.
+- `10-BACKEND.md`: Go, PHP, Java, Kotlin, C#, Django, Rails, Rust and C++, plus
+  template injection, XXE, prototype pollution, ReDoS, GraphQL, WebSocket, gRPC,
+  queues and logs.
+- The ship-gate names the type of software and the module to read (`types` in
+  `--json`). It never blocks on it. The same table is in `SKILL.md`.
+- `game-integrity` category in the audit and in `findings.schema.json`.
 - Terms-of-use clause that forbids copying, reverse engineering, scraping and
   using the code as the basis for another product, in English, Portuguese and
   Spanish (05 §5). The pre-deploy check says when a public product lacks it,
   without changing the verdict.
+
+### Changed
+- The ship-gate's "Not checked" list names what a game or mobile app still needs
+  reviewed, and the PASS line points to that list.
+- The severity guide covers XXE, users who can set their own role or tenant, and
+  WebSockets opened by other sites.
+
+### Fixed
+- Missing rate limits are found on login pages the framework provides: Spring
+  Security `formLogin`, `django.contrib.auth` and Devise.
+
+**Upgrading:** projects with one of those login pages and no rate limiter now
+block. Re-copy `scripts/ci/ship-gate.cjs` if you vendored it.
 
 ## [0.8.1] - 2026-12-21
 
@@ -277,6 +302,7 @@ First public release.
   with an answer key.
 - README in English, Portuguese (Brazil) and Spanish.
 
+[0.9.0]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.9.0
 [0.8.1]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.8.1
 [0.8.0]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.8.0
 [0.7.1]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.7.1

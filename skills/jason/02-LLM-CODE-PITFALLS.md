@@ -318,16 +318,5 @@ missing-auth finding as a rate-limit row.
   `setWindowOpenHandler` guards; renderer HTML without CSP; auto-update feed
   over `http://` or unsigned (electron-updater `publish` URL, signing,
   notarization); unsupported Electron major.
-- Mobile: secret keys in the app bundle (they can be extracted), certificate
-  checks disabled, deep links that perform actions without confirmation,
-  sensitive data in unencrypted local storage. Treat the APK/IPA as public:
-  anyone reads its endpoints, headers and embedded keys, and AI-assisted
-  reverse engineering takes minutes. Paid-service keys (LLM, Stripe secret,
-  email) stay on the backend, which the app calls with the user's token.
-  Keys that must ship (Firebase, Maps, Supabase publishable) are restricted
-  by package name or bundle ID and signing certificate and limited to the
-  APIs the app uses. Per-user rate limits and quotas on the server bound the
-  damage when someone copies the endpoints; App Check, Play Integrity or App
-  Attest make scripted calls harder (hardening, not a finding when absent).
-  R8/ProGuard obfuscation only delays; it is never the fix for an embedded
-  secret. Tokens go in the Keychain or Keystore, not plain preferences.
+- Mobile (Android, iOS, Flutter, React Native, Expo): see
+  [09-MOBILE.md](09-MOBILE.md). Games: [08-GAMES.md](08-GAMES.md).

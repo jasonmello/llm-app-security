@@ -8,7 +8,8 @@
 
 ## English
 
-**A defensive security skill for apps built with LLMs and coding agents.**
+**A defensive security skill for web apps, games, mobile apps and backends built
+with LLMs and coding agents.**
 Tested with Claude Code (skill or plugin) and OpenAI Codex CLI (through
 `AGENTS.md`). A *skill* is a folder of instructions and scripts your coding
 agent loads when a request matches it. The skill itself is written in English;
@@ -43,6 +44,9 @@ a part of the skill:
 | `05-RELEASE-SUPPLY-CHAIN` | Secret scanning, dependency hygiene, release checklist, and a terms-of-use clause against copying, reverse engineering and scraping. |
 | `06-PR-GATES` | PR quality gates in three tiers (free starter → enterprise with SonarQube/Wiz): merge blocking, authorization tests, SAST, coverage on sensitive code, RLS guard, DAST, security acceptance criteria for a QA agent, and protecting CI itself from agents. |
 | `07-DEPLOY-GATE` | **Blocks the deploy** instead of listing warnings: `ship-gate.cjs` (one file, zero dependencies) fails on exposed secrets, open Supabase/Firebase rules, auth or LLM endpoints without rate limiting, and unhandled critical findings. Conscious exceptions go in an expiring waiver file. |
+| `08-GAMES` | Games in any engine: what the server must decide, remote calls, rankings, in-game purchases, saves and mods that run code. |
+| `09-MOBILE` | Android, iOS, Flutter and React Native: what the package exposes, data on the device, deep links, WebView, network, login, over-the-air updates. |
+| `10-BACKEND` | Backends in Go, PHP, Java, C#, Django, Rails, Rust and C++, plus GraphQL, WebSocket, gRPC, queues and logs. |
 
 ### Paste-ready prompt before the first deploy
 
@@ -181,7 +185,8 @@ Apache 2.0. See [LICENSE](LICENSE), [NOTICE.md](NOTICE.md) and [DISCLAIMER.md](D
 
 ## Português (Brasil)
 
-**Uma skill de segurança defensiva para apps feitos com LLMs e agentes de código.**
+**Uma skill de segurança defensiva para apps web, jogos, apps mobile e backends
+feitos com LLMs e agentes de código.**
 Testada no Claude Code (como skill ou plugin) e no OpenAI Codex CLI (via
 `AGENTS.md`). Uma *skill* é uma pasta de instruções e scripts
 que o seu agente de código carrega quando o pedido combina com ela. A skill em
@@ -218,6 +223,9 @@ da skill:
 | `05-RELEASE-SUPPLY-CHAIN` | Secret scanning, higiene de dependências, checklist de release e uma cláusula para os termos de uso contra cópia, engenharia reversa e raspagem. |
 | `06-PR-GATES` | Quality gates de PR em três níveis (do inicial gratuito ao enterprise com SonarQube/Wiz): bloqueio de merge, testes de autorização, SAST, cobertura em código sensível, guarda de RLS, DAST, critérios de aceite de segurança para um agente de QA e proteção do próprio CI contra agentes. |
 | `07-DEPLOY-GATE` | **Barra o deploy** em vez de listar avisos: o `ship-gate.cjs` (um arquivo, zero dependências) falha com segredos expostos, regras abertas no Supabase/Firebase, endpoints de auth ou LLM sem rate limit e achados críticos não resolvidos. Exceções conscientes vão num arquivo de waivers com data de validade. |
+| `08-GAMES` | Jogos em qualquer engine: o que o servidor precisa decidir, chamadas remotas, rankings, compras no jogo, saves e mods que executam código. |
+| `09-MOBILE` | Android, iOS, Flutter e React Native: o que o pacote expõe, dados no aparelho, deep links, WebView, rede, login, atualizações OTA. |
+| `10-BACKEND` | Backends em Go, PHP, Java, C#, Django, Rails, Rust e C++, mais GraphQL, WebSocket, gRPC, filas e logs. |
 
 ### Prompt pronto para colar antes do primeiro deploy
 
@@ -358,7 +366,8 @@ Apache 2.0. Veja [LICENSE](LICENSE), [NOTICE.md](NOTICE.md) e [DISCLAIMER.md](DI
 
 ## Español
 
-**Una skill de seguridad defensiva para apps construidas con LLMs y agentes de programación.**
+**Una skill de seguridad defensiva para apps web, juegos, apps móviles y backends
+construidos con LLMs y agentes de programación.**
 Probada en Claude Code (como skill o plugin) y en OpenAI Codex CLI (vía
 `AGENTS.md`). Una *skill* es una carpeta de instrucciones y
 scripts que tu agente de programación carga cuando la solicitud coincide con
@@ -394,6 +403,9 @@ una parte de la skill:
 | `05-RELEASE-SUPPLY-CHAIN` | Escaneo de secretos, higiene de dependencias, checklist de lanzamiento y una cláusula para los términos de uso contra la copia, la ingeniería inversa y el scraping. |
 | `06-PR-GATES` | Quality gates de PR en tres niveles (inicial gratuito → enterprise con SonarQube/Wiz): bloqueo de merge, pruebas de autorización, SAST, cobertura en código sensible, guardia de RLS, DAST, criterios de aceptación de seguridad para un agente de QA y protección del propio CI frente a agentes. |
 | `07-DEPLOY-GATE` | **Frena el deploy** en lugar de listar avisos: `ship-gate.cjs` (un archivo, cero dependencias) falla con secretos expuestos, reglas abiertas en Supabase/Firebase, endpoints de auth o LLM sin rate limit y hallazgos críticos sin resolver. Las excepciones conscientes van en un archivo de waivers con fecha de vencimiento. |
+| `08-GAMES` | Juegos en cualquier motor: lo que el servidor debe decidir, llamadas remotas, rankings, compras en el juego, partidas guardadas y mods que ejecutan código. |
+| `09-MOBILE` | Android, iOS, Flutter y React Native: lo que expone el paquete, datos en el dispositivo, deep links, WebView, red, login, actualizaciones OTA. |
+| `10-BACKEND` | Backends en Go, PHP, Java, C#, Django, Rails, Rust y C++, además de GraphQL, WebSocket, gRPC, colas y logs. |
 
 ### Prompt listo para pegar antes del primer deploy
 

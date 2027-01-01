@@ -37,7 +37,7 @@
           "category": {
             "enum": ["secrets", "authn", "authz", "idor", "data-isolation", "injection", "llm", "agent-injection",
                      "input-validation", "session", "cors-csrf", "rate-limit", "payments", "supply-chain", "config",
-                     "business-logic", "data-exposure", "file-upload", "crypto", "desktop-mobile", "other"]
+                     "business-logic", "data-exposure", "file-upload", "crypto", "desktop-mobile", "game-integrity", "other"]
           },
           "title": { "type": "string", "minLength": 3 },
           "location": {
