@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2027-01-01
+
 ### Added
 - 02 §11: how to find and fix server-side requests to a URL the user chose
   (SSRF, with tested Node code), webhooks, file uploads, CSP and OAuth
@@ -314,6 +316,7 @@ First public release.
   with an answer key.
 - README in English, Portuguese (Brazil) and Spanish.
 
+[0.10.0]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.10.0
 [0.9.0]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.9.0
 [0.8.1]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.8.1
 [0.8.0]: https://github.com/jasonmello/llm-app-security/releases/tag/v0.8.0
