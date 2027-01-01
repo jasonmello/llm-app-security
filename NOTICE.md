@@ -19,6 +19,12 @@ readable copy of this NOTICE file.
   (https://github.com/cloudflare/security-audit-skill), MIT License.
   Wording, checklists, schemas and scripts were written independently for
   this project; no files were copied.
+- The choice of topics in `skills/jason/02-LLM-CODE-PITFALLS.md` §11, the
+  Postgres role item in §4 and the OIDC, cache and runner items in
+  `skills/jason/06-PR-GATES.md` §3 came from comparing this project with the
+  security skills published by Profanus (https://profanus.com.br/skills). Text
+  and code were written independently, from the official documentation; no files
+  were copied.
 - Canarytokens is a project of Thinkst Applied Research
   (https://canarytokens.org, https://github.com/thinkst/canarytokens). This
   project is not affiliated with Thinkst; it only documents how to use their

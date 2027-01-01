@@ -72,21 +72,21 @@ prior run. For each unit, check the attack classes that apply, using
 | `secrets` | Any key, token, password or private URL in code, history, client bundle, logs? (Skip planted honeytokens if the user keeps an inventory.) |
 | `authn` | Can the endpoint be reached without a valid session? Is auth only in the UI? |
 | `authz` / `idor` | Can user A read or change user B's data by changing an ID? Admin checks server-side? |
-| `data-isolation` | Supabase RLS on every table? Firebase rules not `true`? Multi-tenant filter on every query? |
-| `injection` | SQL/NoSQL built with strings? Shell exec with input? Path joins with input? Template/HTML injection (XSS)? SSRF via user-supplied URLs? |
+| `data-isolation` | Supabase RLS on every table? Firebase rules not `true`? Does the app's Postgres role bypass RLS (02 §4)? Multi-tenant filter on every query, jobs included? |
+| `injection` | SQL/NoSQL built with strings? Shell exec with input? Path joins with input? Template/HTML injection (XSS)? SSRF via user-supplied URLs (02 §11)? |
 | `llm` | Prompt injection reaching tools with side effects? Model output rendered as HTML, run as code or SQL? System prompt holding secrets? Unbounded token spend? Customer-facing bot answering "is this number/payment/link yours?", prices or refunds from the model instead of a lookup? |
 | `agent-injection` | Repo/issue/doc content trying to instruct coding agents? |
 | `input-validation` | Types, sizes, enums validated on the server (zod/valibot/pydantic)? File uploads checked? |
 | `session` | Cookie flags (HttpOnly, Secure, SameSite), JWT verified (alg, exp, signature), logout invalidates? Short access token, refresh token rotated on use with reuse detection, idle and absolute limits, "sign out everywhere"? |
 | `cors-csrf` | `Access-Control-Allow-Origin: *` with credentials? State-changing GET? CSRF on cookie auth? |
 | `rate-limit` | Login, signup, password reset, OTP, LLM endpoints, email sending rate-limited? |
-| `payments` | Prices computed server-side? Webhook signatures verified? Idempotency? |
-| `supply-chain` | Hallucinated or typo-squatted packages? Unpinned installs, postinstall scripts, abandoned deps? |
+| `payments` | Prices computed server-side? Webhook signatures verified over the raw body? Idempotency? |
+| `supply-chain` | Hallucinated or typo-squatted packages? Unpinned installs, postinstall scripts, abandoned deps? CI: cloud role open to other repositories, shared cache, self-hosted runner (06 §3)? |
 | `config` | Debug mode, verbose errors, open admin panels, default credentials, permissive security headers? |
 | `business-logic` | Paywall, credits, quotas, coupons enforced server-side? Quantities integer and positive? Coupon use and balance changes atomic (no check-then-write races)? |
 | `data-exposure` | Responses or client props carrying more fields than the UI shows? |
-| `file-upload` | Type/size checked server-side, served from another origin, filenames sanitized? |
-| `crypto` | Tokens/OTPs from `Math.random()`, weak password hashing, homemade encryption? |
+| `file-upload` | Type/size checked server-side, images re-written, served from another origin, filenames generated? |
+| `crypto` | Tokens/OTPs from `Math.random()`, weak password hashing, homemade encryption? Third-party OAuth tokens stored in plain text? |
 | `desktop-mobile` | Electron `nodeIntegration`, `contextIsolation: false`, unsafe IPC, `shell.openExternal` with input? Mobile (09): exported components, deep links, WebView bridges, certificate checks, tokens in plain storage? |
 | `game-integrity` | Games (08): can a client decide a result (score, damage, currency, position) that other players, a ranking or money depend on? Sender of each remote call checked? Hidden information sent to everyone? |
 
@@ -198,15 +198,19 @@ components, links and WebView, 09 §3):
   the whole database from any account when signup is open (or when another
   finding hands out credentials or sessions to anyone); payment bypass means a
   client-supplied price or amount persisted or charged without the server
-  re-deriving it or a verified provider webhook confirming it; prompt
-  injection reaching payment or side-effect tools with no confirmation.
+  re-deriving it or a verified provider webhook confirming it; a forged webhook
+  that releases orders or credits; a production cloud role that any GitHub
+  repository can assume; prompt injection reaching payment or side-effect tools
+  with no confirmation.
 - **high**: account takeover; cross-tenant read/write needing an account
   (one table or action; the whole database is critical, above); a user able to
   set their own role or tenant (critical when it gives admin over all
   customers); XXE that returns files or reaches internal services; a WebSocket
   any site can open with the user's cookie;
   plaintext or reversible password storage (critical if a reachable path dumps
-  it); a non-existent or typo-squatted dependency in the manifest; secrets or
+  it); third-party OAuth tokens another user, or any browser, can read; a
+  production cloud role open to every repository of the organization; a
+  non-existent or typo-squatted dependency in the manifest; secrets or
   override codes in a system prompt; LLM output rendered as HTML when the
   model reads third-party or retrieved content; reflected-origin CORS with
   credentials on cookie auth; agent-injection that tells agents to run
@@ -216,7 +220,8 @@ components, links and WebView, 09 §3):
 - **medium**: limited IDOR (only non-sensitive fields, or a precondition the
   attacker cannot meet; unguessable UUIDs do not make an IDOR limited, IDs
   leak); missing rate limit on auth/LLM endpoints; reflected
-  XSS; verbose errors leaking internals in production; hidden agent
+  XSS; third-party OAuth tokens in plain text that only the server reads;
+  verbose errors leaking internals in production; hidden agent
   instructions that only bias reviews.
 - **low**: hardening gaps with no direct exploit path; a signed webhook
   missing only replay protection (medium if a replay moves money or credits).

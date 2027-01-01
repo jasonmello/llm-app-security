@@ -116,6 +116,24 @@ siblings have.
   update and `request.resource.data.keys().hasOnly([...])` on create, and grant
   admin via custom claims (`request.auth.token.admin`). App Check not enforced
   is a note, not a finding.
+- **Postgres with RLS, outside Supabase's API** (Prisma, Drizzle, a server with
+  `DATABASE_URL`): policies exist but never run.
+  - Superusers and roles with `BYPASSRLS` always skip them, and the table's owner
+    skips them unless the table has `force row level security`. Look for an app
+    that connects as `postgres` or as the role that runs the migrations.
+  - Fix: one role for migrations, another for the app, owner of nothing, created
+    `nosuperuser nobypassrls`. Check it from the app's own connection:
+    `select rolsuper, rolbypassrls from pg_roles where rolname = current_user`.
+  - The tenant goes in with `select set_config('app.tenant_id', $1, true)` inside
+    the transaction. A plain `set` stays on a pooled connection and the next
+    request inherits it. With no tenant set, the policy must return no rows.
+  - Jobs, queues and reports often use the bypass role on purpose. Then every
+    query in them needs the tenant filter, and the job takes the tenant from the
+    record, not only from the message (10 §7).
+  - Isolation tests run as the app's role. Run as the owner, they pass or fail
+    for the wrong reason.
+  - Not a finding: an app that does not rely on RLS and filters by tenant in every
+    query. Which role production uses is an owner check.
 - Public storage buckets holding user uploads, invoices, IDs.
 
 ## 5. Injection and unsafe parsing
@@ -134,6 +152,7 @@ siblings have.
   output (images are an exfiltration channel: block or allow-list hosts).
 - Fetching user-supplied URLs server-side (link previews, webhooks, "import
   from URL", LLM fetch tools) → SSRF to `169.254.169.254` / internal services.
+  What does not fix it, and what does: §11.
 
 ## 6. LLM-feature risks
 
@@ -222,7 +241,8 @@ siblings have.
 - `DEBUG=True`, stack traces to the client, GraphQL introspection in prod.
 - CORS reflecting any origin (`origin: true`) or `*` with `credentials: true`
   when auth is a cookie.
-- No security headers (CSP, `X-Content-Type-Options`, `frame-ancestors`).
+- No security headers (CSP, `X-Content-Type-Options`, `frame-ancestors`). A CSP
+  that does not stop injected scripts: §11.
 - Default admin credentials in seed files used in prod.
 - Payment amount taken from the request body; Stripe webhook without
   signature verification.
@@ -276,7 +296,8 @@ missing-auth finding as a rate-limit row.
   not an ownership check.
 - **Webhooks**: every provider (Stripe, Clerk, Supabase auth hooks, GitHub)
   verified by signature, deduplicated by event ID, timestamp tolerance
-  checked; never trust a user ID in an unverified body.
+  checked; never trust a user ID in an unverified body. Raw body, one secret per
+  environment and gateways that do not sign: §11.
 - **Data lifecycle**: signed URLs with long expiry or built from a
   user-supplied path; export/CSV endpoints without tenant scope; search,
   filters or counts that reveal records the user cannot open; account
@@ -286,7 +307,7 @@ missing-auth finding as a rate-limit row.
   passwords, homemade encryption.
 - **File uploads**: type checked only by extension or client MIME, no size
   limit, files served from the app origin (stored XSS via SVG/HTML), original
-  filenames used in paths, public buckets.
+  filenames used in paths, public buckets. Fix: §11.
 - **Unbounded queries**: list endpoints without pagination/limit, user-chosen
   `limit`, expensive search without rate limit.
 - **Sensitive data to third parties**: full prompts with personal data sent to
@@ -320,3 +341,179 @@ missing-auth finding as a rate-limit row.
   notarization); unsupported Electron major.
 - Mobile (Android, iOS, Flutter, React Native, Expo): see
   [09-MOBILE.md](09-MOBILE.md). Games: [08-GAMES.md](08-GAMES.md).
+
+## 11. Requests, files and tokens from outside
+
+Checks and fixes for five places where outside data reaches the server. The
+bullets in §5, §8 and §9 point here.
+
+### Fetching a URL the user chose (SSRF)
+
+Look for `fetch`, `axios`, `got`, `requests`, `curl` or a headless browser whose
+URL comes from a request, a database row a user can write, or a model's tool
+call: link previews, import from URL, avatar by URL, PDF or screenshot of a
+page, webhooks the customer registers.
+
+These do not fix it:
+
+- Comparing the URL text with `localhost` or `127.0.0.1`: `http://2852039166/`,
+  `http://[::ffff:127.0.0.1]/` and a public domain with a private address pass.
+- Resolving the name, checking the address, then calling `fetch`: the name is
+  resolved again and can give another address (DNS rebinding).
+- Checking only the first URL while redirects are followed.
+
+Fix: if the destinations are known, an exact list of hosts. If any site is
+allowed, check the address the connection will use, turn redirects off (or check
+each hop the same way), and limit time and size. In Node:
+
+```js
+import dns from 'node:dns';
+import http from 'node:http';
+import https from 'node:https';
+import net from 'node:net';
+
+const blocked = new net.BlockList();
+for (const [network, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10],
+  ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24],
+  ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4]]) {
+  blocked.addSubnet(network, bits, 'ipv4');
+}
+const publicV6 = new net.BlockList();
+publicV6.addSubnet('2000::', 3, 'ipv6');
+const tunnelV6 = new net.BlockList(); // 6to4 and Teredo carry an IPv4 address inside
+tunnelV6.addSubnet('2002::', 16, 'ipv6');
+tunnelV6.addSubnet('2001::', 32, 'ipv6');
+
+const isPublic = (ip) => net.isIP(ip) === 4
+  ? !blocked.check(ip, 'ipv4')
+  : net.isIP(ip) === 6 && publicV6.check(ip, 'ipv6') && !tunnelV6.check(ip, 'ipv6');
+
+// Node connects to the address this returns, so the one checked is the one used.
+function safeLookup(host, options, done) {
+  dns.lookup(host, { ...options, all: true }, (error, found) => {
+    if (error) return done(error);
+    if (!found.length || !found.every((a) => isPublic(a.address))) return done(new Error('blocked address'));
+    if (options.all) return done(null, found);
+    done(null, found[0].address, found[0].family);
+  });
+}
+
+export function fetchPublic(text, { maxBytes = 5_000_000, timeoutMs = 5000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const url = new URL(text);
+    if (!['http:', 'https:'].includes(url.protocol)) throw new Error('blocked protocol');
+    const host = url.hostname.replace(/^\[|\]$/g, '');
+    // Node skips the lookup when the URL already has an address.
+    if (net.isIP(host) && !isPublic(host)) throw new Error('blocked address');
+    const request = (url.protocol === 'https:' ? https : http).get(url, {
+      lookup: safeLookup, agent: false, signal: AbortSignal.timeout(timeoutMs),
+    }, (response) => {
+      // http.get does not follow redirects: a 3xx is an error here.
+      if (response.statusCode !== 200) { response.destroy(); return reject(new Error('unexpected status')); }
+      const chunks = []; let size = 0;
+      response.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > maxBytes) { response.destroy(); return reject(new Error('too large')); }
+        chunks.push(chunk);
+      });
+      response.on('end', () => resolve(Buffer.concat(chunks)));
+      response.on('error', reject);
+    });
+    request.on('error', reject);
+  });
+}
+```
+
+- Do not send the raw body or the error text back: errors show which internal
+  ports answer.
+- This check does not hold behind an outbound proxy (the proxy resolves the
+  name) or in a headless browser (the page opens other addresses). There the
+  block belongs in the network: outbound firewall rules. On AWS also require
+  IMDSv2.
+- Not a finding: a fixed host with user input only in the query string, or a
+  fetch that runs in the user's own browser.
+
+### Receiving webhooks
+
+- **Raw body.** The signature covers the exact bytes. `express.json()` before
+  the webhook route, or `JSON.stringify(req.body)` passed to the check, breaks
+  it, and the usual "fix" is to remove the check. Next.js: `await request.text()`.
+  Express: `express.raw({ type: 'application/json' })` on that route only.
+- **The provider's library first** (`stripe.webhooks.constructEvent`). By hand:
+  HMAC over the raw body, compared with `crypto.timingSafeEqual` (equal lengths
+  first) or `hmac.compare_digest`, never `===`.
+- **Old events.** Reject a signed timestamp outside the tolerance. Stripe's
+  libraries use five minutes; a tolerance of `0` turns the check off.
+- **One secret per environment.** If test and production share it, a test event
+  releases a real order. A missing variable must refuse every event:
+  `if (secret && !valid)` accepts them all when it is unset.
+- **A fixed token in a header is not a signature.** Some gateways send only
+  that (Asaas: `asaas-access-token`). Whoever learns it can forge any event, so
+  read the charge from the provider's API before releasing anything.
+- **Repeated and out of order.** In one transaction: insert the event ID under a
+  unique key, then `update orders set status = 'paid' where id = $1 and status =
+  'pending' and total_cents = $2 and currency = $3`. The status condition matters
+  because two different events can describe the same payment.
+- Not a finding: no CSRF token on a webhook with a verified signature.
+
+### Receiving files
+
+- The extension, the client's `Content-Type` and the first bytes can all be
+  forged. They are a quick filter, not proof.
+- **Images: decode and write a new file**, and keep only that one. It drops
+  trailing data and, with sharp's defaults, the metadata (photo location).
+  Limit pixels before decoding: sharp accepts about 268 million by default
+  (`limitInputPixels`).
+- **Limit** the request size and, for archives, the number of entries and the
+  unpacked size (names with `../`: 10 §3).
+- **Generate the stored name.** Keep the original only as text.
+- **Serve from another domain that has no session cookie**, with
+  `X-Content-Type-Options: nosniff`, `Content-Disposition: attachment` for
+  anything that is not a re-written image, and
+  `Content-Security-Policy: default-src 'none'; sandbox`. SVG can carry scripts:
+  refuse it, convert it or serve it only as a download.
+- Not a finding: an SVG shown only through `<img>` from a domain with no session
+  (scripts do not run there), or uploads only their own author can open.
+
+### CSP that stops injected scripts
+
+A `script-src` with `'unsafe-inline'` and no nonce or hash, or with `https:` or
+`*`, lets injected scripts run. A list of allowed CDNs is weak too: many host
+files that run any code.
+
+- Use a nonce (new and random in every response) or hashes:
+  `script-src 'nonce-…' 'strict-dynamic'; object-src 'none'; base-uri 'none'`.
+- A nonce written in a static file, in the build or in a page a CDN caches is
+  the same for everyone. Send `Cache-Control: private` on pages with a nonce; for
+  static pages use hashes.
+- Middleware that adds the nonce to every `<script>` in the final HTML also
+  approves the injected ones. Only the template may add it.
+- `require-trusted-types-for 'script'` makes the browser refuse plain strings in
+  `innerHTML` and similar. All major browsers have it since February 2026; older
+  ones ignore it, so it does not replace sanitizing. A policy that returns its
+  input unchanged protects nothing.
+- Start with `Content-Security-Policy-Report-Only`, fix what it reports, then
+  enforce. Left in report-only, it blocks nothing.
+- A weak or missing CSP is hardening (low). It is not an XSS by itself, and a
+  good one does not fix an XSS.
+
+### Connecting the user's accounts (OAuth integrations)
+
+For "connect your Google, Slack, GitHub". Login with a provider is in §9.
+
+- **Scopes**: ask for what the feature uses, when the user turns it on. Look for
+  full mailbox or drive access in a feature that only reads a calendar.
+- **Callback**: `state` random, single-use and tied to the session that started
+  the flow, plus PKCE. Without it, an attacker can attach their own account to
+  the victim's profile. The tenant comes from that session, never from a query
+  parameter.
+- **Tokens**: refresh tokens stay on the server, encrypted with a key kept
+  outside the database, and never appear in logs, API responses or client props.
+  Supabase: a `connections` table that users can `select` under RLS still
+  hands the token to the browser.
+- **Use**: each job loads the connection by tenant **and** ID. An ID from the
+  request alone is IDOR on someone else's account.
+- **End**: disconnecting, deleting the account or removing a member revokes the
+  token at the provider and deletes it. Deleting only the row leaves it valid.
+- Not a finding: a public `client_id`, or a mobile or single-page app with PKCE
+  and no client secret.

@@ -100,7 +100,9 @@ does not apply.
    where a query (including SQL run by LLM tools and RAG retrieval) does not
    filter by session user/tenant; storage buckets public by accident.
 4. **Usual suspects**: unvalidated input reaching SQL/NoSQL/shell/HTML,
-   deserialization/eval; payment amounts, role or credits set by the client
+   deserialization/eval; a server that fetches a URL the user chose, webhooks
+   without a verified signature, uploads served from the app's domain (02 §11);
+   payment amounts, role or credits set by the client
    (mass assignment); negative or fractional quantities, coupons reusable or
    raced by parallel requests; plaintext passwords; missing rate limits on
    login/OTP/LLM/money endpoints that are otherwise authenticated; CORS
