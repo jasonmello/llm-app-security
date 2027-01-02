@@ -81,8 +81,8 @@ prior run. For each unit, check the attack classes that apply, using
 | `cors-csrf` | `Access-Control-Allow-Origin: *` with credentials? State-changing GET? CSRF on cookie auth? |
 | `rate-limit` | Login, signup, password reset, OTP, LLM endpoints, email sending rate-limited? |
 | `payments` | Prices computed server-side? Webhook signatures verified over the raw body? Idempotency? |
-| `supply-chain` | Hallucinated or typo-squatted packages? Unpinned installs, postinstall scripts, abandoned deps? CI: cloud role open to other repositories, shared cache, self-hosted runner (06 §3)? |
-| `config` | Debug mode, verbose errors, open admin panels, default credentials, permissive security headers? |
+| `supply-chain` | Hallucinated or typo-squatted packages? Unpinned installs, postinstall scripts, abandoned deps? A flaw already exploited elsewhere (05 §2)? CI: cloud role open to other repositories, shared cache, self-hosted runner (06 §3)? |
+| `config` | Debug mode, verbose errors, open admin panels, default credentials, permissive security headers? A server you run: timeouts and HTTP/2 version (02 §12)? |
 | `business-logic` | Paywall, credits, quotas, coupons enforced server-side? Quantities integer and positive? Coupon use and balance changes atomic (no check-then-write races)? |
 | `data-exposure` | Responses or client props carrying more fields than the UI shows? |
 | `file-upload` | Type/size checked server-side, images re-written, served from another origin, filenames generated? |

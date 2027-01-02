@@ -488,14 +488,58 @@ files that run any code.
   static pages use hashes.
 - Middleware that adds the nonce to every `<script>` in the final HTML also
   approves the injected ones. Only the template may add it.
-- `require-trusted-types-for 'script'` makes the browser refuse plain strings in
-  `innerHTML` and similar. All major browsers have it since February 2026; older
-  ones ignore it, so it does not replace sanitizing. A policy that returns its
-  input unchanged protects nothing.
+- Trusted Types stop the injection one step earlier, in the page's own code:
+  next heading.
 - Start with `Content-Security-Policy-Report-Only`, fix what it reports, then
   enforce. Left in report-only, it blocks nothing.
 - A weak or missing CSP is hardening (low). It is not an XSS by itself, and a
   good one does not fix an XSS.
+
+### Trusted Types: no plain strings in `innerHTML`
+
+With `require-trusted-types-for 'script'` in the CSP, the browser throws a
+`TypeError` when a plain string reaches `innerHTML`, `document.write`,
+`iframe.srcdoc`, `eval` or a script's `src`. Only a value made by a named
+policy passes, so the code to review shrinks to the policies. All major browsers
+have it since February 2026; older ones ignore it, so sanitizing stays.
+
+Worth it when the app renders HTML from users, Markdown or a model. Look for
+`innerHTML`, `insertAdjacentHTML`, `dangerouslySetInnerHTML`, `v-html` and
+`{@html}`. One policy, in one file:
+
+```js
+import DOMPurify from 'dompurify';
+
+const policy = globalThis.trustedTypes?.createPolicy('app-html', {
+  createHTML: (dirty) => DOMPurify.sanitize(dirty),
+});
+// Browsers without Trusted Types still get sanitized HTML.
+export const safeHtml = (dirty) => policy ? policy.createHTML(dirty) : DOMPurify.sanitize(dirty);
+```
+
+```text
+Content-Security-Policy: require-trusted-types-for 'script'; trusted-types app-html dompurify
+```
+
+- **List every policy name.** DOMPurify creates its own, `dompurify`; left out,
+  `sanitize` returns empty HTML under enforcement. Frameworks and bundlers may
+  create others: take the names from the reports.
+- **Name the policies.** Without the `trusted-types` directive, or with `*`, any
+  script on the page can create a policy that lets everything through.
+- **Roll out** with both directives in `Content-Security-Policy-Report-Only` and a
+  `report-to` address. Strings still work and each use is reported. Fix them, then
+  enforce.
+
+These do not fix it:
+
+- A policy that returns its input unchanged (`createHTML: (s) => s`).
+- A policy named `default`, which receives every plain string, left there for
+  good. It is a step for old code, and only if it sanitizes.
+- Trusted Types alone: `href="javascript:…"` built from input is not covered.
+  Check the link's protocol, and keep the nonce above.
+
+Not having Trusted Types is hardening (low), never an XSS by itself. Not a
+finding: an app that puts no HTML strings in the page.
 
 ### Connecting the user's accounts (OAuth integrations)
 
@@ -517,3 +561,67 @@ For "connect your Google, Slack, GitHub". Login with a provider is in §9.
   token at the provider and deletes it. Deleting only the row leaves it valid.
 - Not a finding: a public `client_id`, or a mobile or single-page app with PKCE
   and no client secret.
+
+## 12. Slow connections and HTTP/2 floods
+
+These take a server down with little traffic, and a rate limit in the app does
+not see them: the request never finishes, so no route runs.
+
+**First, who receives the connection?** On Vercel, Netlify, Cloudflare Pages or
+behind a CDN, the provider does: not a finding. Read on for a server you run
+(VPS, container, Kubernetes ingress), or an origin that also answers on its own
+IP. Cloudflare's HTTP DDoS protection is in every plan, including the free one,
+but only for traffic that goes through it: the origin's firewall must accept only
+the CDN.
+
+**Slow requests (slowloris).** The client opens many connections and sends each
+header or body a few bytes at a time. What to look for:
+
+- **Node**: the defaults are good (`headersTimeout` 60 s, `requestTimeout` 5 min).
+  The finding is code that sets either to `0`, usually to "fix" a slow upload.
+- **Go**: `http.ListenAndServe` and an `http.Server` without
+  `ReadHeaderTimeout` wait forever. Set it, plus `IdleTimeout`.
+- **Python**: gunicorn's default `sync` workers serve one connection each.
+  Put nginx in front, which reads the whole request first.
+- **nginx**: `client_header_timeout` and `client_body_timeout` are 60 s by
+  default. The body one counts between two reads, not the whole upload, so it does
+  not stop a steady trickle: limit connections per address too.
+
+```nginx
+# http { }
+limit_conn_zone $binary_remote_addr zone=per_ip:10m;
+# server { }
+client_header_timeout 10s;
+client_body_timeout 10s;
+limit_conn per_ip 50;
+```
+
+With HTTP/2, `limit_conn` counts each concurrent request as one connection, and a
+whole office can share one address: start with `limit_conn_dry_run on` and read the
+log. Behind a CDN or load balancer, restore the client's real address first
+(`real_ip_header`, and `set_real_ip_from` with the provider's ranges only), or every visitor shares one
+limit.
+
+**HTTP/2 floods.** These are flaws in the server software. The fix is the version,
+not a setting:
+
+| Flaw | What happens |
+|---|---|
+| Rapid Reset, CVE-2023-44487 | requests opened and canceled at once; canceled ones leave the concurrent count, so that limit alone does not stop it. Exploited since 2023 |
+| CONTINUATION flood, VU#421644 (2024) | headers that never end use up memory or CPU. One CVE per product: Node, Go, Apache, Envoy and others |
+| CVE-2026-49975 | Apache HTTP Server 2.4.17 to 2.4.67: requests that allocate too much memory. Fixed in 2.4.68 |
+
+- List what speaks HTTP/2 to the internet: proxy, ingress, base image, language
+  runtime. Compare the **running** version (`nginx -v`, `httpd -v`, `node -v` in the
+  container) with the vendor's advisory. Linux distributions fix old version
+  numbers in place, so check the package's changelog before calling it affected.
+- No fix available yet: turn HTTP/2 off on that server (browsers go back to
+  HTTP/1.1) or put a CDN in front.
+- Order of the updates: 05 §2.
+
+**Severity** (`config`): medium when an affected version receives connections from
+the internet; low for missing timeouts. An outage exposes no data. What the repo
+does not show (firewall, running version) is an owner check.
+
+**Never** run a flood or slowloris tool, not even "to confirm": version and
+configuration settle it, and load against a host can take down other customers.

@@ -42,6 +42,81 @@ user before enabling repository settings.
   published. A matching hash proves the file is the published one, not that
   it is safe. Prefer signed package repositories to `curl | sh`.
 
+### Which fix first
+
+A scanner lists dozens of flaws, and its severity does not say which ones are
+being attacked. Two free public sources do:
+
+- **KEV** (CISA): flaws with reliable evidence of exploitation. It looks at the
+  past. Absence does not mean safe.
+- **EPSS** (FIRST): probability, from 0 to 1, that exploitation will be seen in the
+  next 30 days. It is not severity or impact, and it does not know your app. Do not
+  multiply it by CVSS.
+
+Save as `patch-queue.mjs`. It reads any scanner output that has CVE numbers and
+prints the exploited ones first:
+
+```js
+// node patch-queue.mjs < scan.json
+import { readFileSync } from 'node:fs';
+
+const KEV = 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json';
+const EPSS = 'https://api.first.org/data/v1/epss?cve=';
+
+const getJson = async (url) => {
+  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) throw new Error(`${new URL(url).host} answered ${response.status}`);
+  return response.json();
+};
+
+const cves = [...new Set(readFileSync(0, 'utf8').match(/CVE-\d{4}-\d{4,}/g) ?? [])];
+if (!cves.length) {
+  console.error('No CVE numbers in the input: nothing was checked.');
+  process.exit(2);
+}
+const kev = new Set((await getJson(KEV)).vulnerabilities.map((v) => v.cveID));
+const epss = new Map();
+for (let i = 0; i < cves.length; i += 100) {
+  const { data } = await getJson(EPSS + cves.slice(i, i + 100).join(','));
+  for (const row of data) epss.set(row.cve, Number(row.epss));
+}
+cves
+  .map((cve) => ({ cve, exploited: kev.has(cve), epss: epss.get(cve) }))
+  .sort((a, b) => b.exploited - a.exploited || (b.epss ?? -1) - (a.epss ?? -1))
+  .forEach((r) => console.log(r.cve, r.exploited ? 'KEV' : '-', r.epss?.toFixed(3) ?? 'no score'));
+```
+
+- Input: osv-scanner's JSON carries CVE numbers. `npm audit --json` carries only
+  GHSA links, so the script stops with "nothing was checked".
+- It sends the CVE numbers to FIRST. To send nothing, download the daily file with
+  every score instead: `https://epss.empiricalsecurity.com/epss_scores-current.csv.gz`.
+- Include what the lockfile does not list: base image, proxy, database, CMS and its
+  plugins, VPN and router.
+
+**How fast.** CISA's BOD 26-04 (June 2026) binds only US federal agencies, but its
+deadlines are a good reference, in calendar days:
+
+| Reachable from the internet? | Exploited (KEV) | Not in KEV |
+|---|---|---|
+| Yes | 3 (14 if it cannot be automated **and** gives partial control) | 3 if automated **and** total control; 14 if only one of them; 60 if neither |
+| No | 3 if automated **and** total control; otherwise 14 | 60 if it can be automated; otherwise the next upgrade |
+
+"Automated" and "control" are the `Automatable` and `Technical Impact` values CISA
+adds to many CVE records (cve.org, "CISA ADP Vulnrichment"). For a flaw outside KEV
+with no values, CISA assumes not automatable and total control.
+
+- **Before the deadline, check that it applies**: affected version installed, and
+  the vulnerable function or feature used. In KEV but not reachable is not an
+  emergency; say what you checked.
+- **Exploited and reachable: updating does not remove someone already inside.** Read
+  the logs since the flaw became public, look for new accounts and files, and rotate
+  the secrets that server could read
+  ([incident runbook](templates/incident-runbook.md)).
+- **Done means deployed**: check the version in the running container, not in the
+  pull request. A release-age delay (06 §3) does not apply to these fixes.
+- KEV and EPSS set the **order**. Severity still follows the impact in this app
+  (01 phase 4).
+
 ## 3. CI
 
 Use the workflow in [templates/pr-gates.yml](templates/pr-gates.yml) and the
@@ -55,6 +130,7 @@ osv-scanner, add `npm audit --omit=dev --audit-level=high` to its
 - [ ] Source maps not publicly served unless intended.
 - [ ] Debug flags off, error messages generic in production.
 - [ ] Security headers set (CSP, HSTS, `X-Content-Type-Options`, `frame-ancestors`).
+- [ ] No dependency, base image or server with a known-exploited flaw that applies (§2).
 - [ ] Database rules reviewed after the last migration.
 - [ ] Rate limits on auth and LLM endpoints.
 - [ ] Backups exist and a restore was tested.

@@ -42,7 +42,7 @@ grep -rnE '\.route\(|\.nest\(|route_layer|#\[(get|post|put|patch|delete)\(|\.lay
 - User-supplied names in `filepath.Join`: use `os.OpenInRoot` / `os.Root`
   (Go 1.24+) or `filepath.IsLocal`.
 - `net/http/pprof` imported on the public port; `http.ListenAndServe` without
-  timeouts (low). `InsecureSkipVerify: true`.
+  timeouts (low, 02 §12). `InsecureSkipVerify: true`.
 - Maps written by several requests without a lock, or two goroutines writing to
   the same gorilla/websocket connection (it allows one writer): one client can
   crash the process (medium if remote, category `config`).
