@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The skill, plugin and README descriptions cover what 0.9.0 to 0.11.0 added:
+  games, mobile and backend checklists, SSRF, webhooks, uploads, CI protection
+  and which vulnerable dependency to fix first.
+
 ## [0.11.0] - 2027-01-02
 
 ### Added

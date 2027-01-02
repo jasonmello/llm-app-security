@@ -11,6 +11,9 @@
     "llm-security",
     "prompt-injection",
     "honeytokens",
+    "supply-chain",
+    "game-security",
+    "mobile-security",
     "supabase",
     "firebase"
   ],

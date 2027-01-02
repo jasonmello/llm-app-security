@@ -2,7 +2,7 @@
   "name": "llm-app-security",
   "displayName": "J.A.S.O.N. — LLM App Security",
   "version": "0.11.0",
-  "description": "J.A.S.O.N. (Just Audit, Secure, Observe, Notify): defensive security for web apps, games, mobile apps and backends built with LLMs and coding agents. Pre-deploy attacker check and a deploy gate that blocks on critical findings, audits, honeytokens, prompt-injection defense and PR gates.",
+  "description": "J.A.S.O.N. (Just Audit, Secure, Observe, Notify): defensive security for web apps, games, mobile apps and backends built with LLMs and coding agents. Pre-deploy attacker check, a deploy gate that blocks on critical findings, full audits, PR and CI gates, which vulnerable dependency to fix first, honeytokens and prompt-injection defense.",
   "author": {
     "name": "jasonmello",
     "url": "https://github.com/jasonmello"
@@ -16,6 +16,9 @@
     "llm-security",
     "prompt-injection",
     "honeytokens",
+    "supply-chain",
+    "game-security",
+    "mobile-security",
     "supabase",
     "firebase"
   ]

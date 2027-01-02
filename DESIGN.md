@@ -73,7 +73,7 @@ Exit code 1 means do not deploy.
 
 - The skill is `jason`; the product name is written **J.A.S.O.N.**, with
   dots. The repository and plugin are `llm-app-security`.
-- Modules are numbered `01` to `07` and cited as "02 §6" or "01 phase 4".
+- Modules have two-digit numbers (`01`, `02`…) and are cited as "02 §6" or "01 phase 4".
 - Ship-gate rule ids are `SG-` plus upper-case words (`SG-DB-NO-RLS`).
 
 ## Visual assets
