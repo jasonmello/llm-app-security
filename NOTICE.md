@@ -19,7 +19,8 @@ readable copy of this NOTICE file.
   (https://github.com/cloudflare/security-audit-skill), MIT License.
   Wording, checklists, schemas and scripts were written independently for
   this project; no files were copied.
-- The choice of topics in `skills/jason/02-LLM-CODE-PITFALLS.md` §11, the
+- The choice of topics in `skills/jason/02-LLM-CODE-PITFALLS.md` §11 and §12, the
+  patch order in `skills/jason/05-RELEASE-SUPPLY-CHAIN.md` §2, the
   Postgres role item in §4 and the OIDC, cache and runner items in
   `skills/jason/06-PR-GATES.md` §3 came from comparing this project with the
   security skills published by Profanus (https://profanus.com.br/skills). Text

@@ -15,7 +15,7 @@ the modules the request and the type of software need.
 | Find vulnerabilities in the code (pre-deploy check: 02 in full and the 01 severity guide) | [01-AUDIT.md](01-AUDIT.md) + [02-LLM-CODE-PITFALLS.md](02-LLM-CODE-PITFALLS.md) |
 | Detect intruders / hijacked agents with bait | [03-HONEYTOKENS.md](03-HONEYTOKENS.md) |
 | Stop the repo from steering coding agents | [04-AGENT-DEFENSE.md](04-AGENT-DEFENSE.md) |
-| Release checklist, dependency hygiene, secret-scanning setup, terms-of-use clause against copying, reverse engineering and scraping | [05-RELEASE-SUPPLY-CHAIN.md](05-RELEASE-SUPPLY-CHAIN.md) |
+| Release checklist, dependency hygiene, which vulnerable dependency to update first, secret-scanning setup, terms-of-use clause against copying, reverse engineering and scraping | [05-RELEASE-SUPPLY-CHAIN.md](05-RELEASE-SUPPLY-CHAIN.md) |
 | CI workflow, PR gates, merge blocking, authz tests, security acceptance criteria | [06-PR-GATES.md](06-PR-GATES.md) |
 | Block deploys on critical findings (ship-gate), waivers | [07-DEPLOY-GATE.md](07-DEPLOY-GATE.md) |
 

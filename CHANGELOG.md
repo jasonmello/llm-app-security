@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- 05 §2: which vulnerable dependency to fix first, with a tested script that
+  puts known-exploited flaws (CISA KEV) ahead and sorts the rest by EPSS, and
+  deadlines based on CISA's BOD 26-04.
+- 02 §12: slow connections (slowloris) and HTTP/2 floods on servers you run:
+  timeouts, versions to check and what is not a finding.
+
+### Changed
+- 02 §11: Trusted Types now has its own part, with a policy, the header, the
+  rollout and what it does not cover.
+
 ## [0.10.0] - 2027-01-01
 
 ### Added
