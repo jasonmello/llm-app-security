@@ -1,7 +1,7 @@
 # AGENTS.md
 
-J.A.S.O.N. (LLM App Security): a defensive security skill for apps built with
-LLMs and coding agents. It ships as a Claude Code plugin and as a folder that
+J.A.S.O.N. (LLM App Security): a defensive security skill for web apps, games,
+mobile apps and backends built with LLMs and coding agents. It ships as a Claude Code plugin and as a folder that
 people copy (`skills/jason`). This repository is the skill itself, not an app.
 
 ## Where things are

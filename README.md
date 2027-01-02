@@ -17,9 +17,11 @@ the agent answers in your language.
 
 AI-built apps ship fast and usually with the same holes: API keys in the
 front-end, routes without login, databases without access rules. This skill
-teaches your coding agent to find and fix them, to detect intruders with
-passive honeytokens, and to defend the repository itself against prompt
-injection.
+teaches your coding agent to find and fix them, to block the deploy on
+critical findings, to decide which vulnerable dependency to update first, to
+detect intruders with passive honeytokens, and to defend the repository itself
+against prompt injection. Games, mobile apps and backends in other languages
+each have their own checklist.
 
 **Why "J.A.S.O.N."?** It is named after its author, Jason, and every letter is
 a part of the skill:
@@ -27,7 +29,7 @@ a part of the skill:
 | Letter | Means | Modules |
 |---|---|---|
 | **J**ust | it should be that simple | — |
-| **A**udit | find the holes | pre-deploy check, `01`, `02` |
+| **A**udit | find the holes | pre-deploy check, `01`, `02`, and by type `08`, `09`, `10` |
 | **S**ecure | keep them from coming back, block the deploy | `04`, `05`, `06`, `07` |
 | **O**bserve | watch with bait | `03` (honeytokens) |
 | **N**otify | tell the right people | alerts and the report |
@@ -38,11 +40,11 @@ a part of the skill:
 |---|---|
 | **Pre-deploy check** | Review before the first deploy (and every deploy after) that looks at the app the way an attacker would, plus the deterministic ship-gate. Read-only. |
 | `01-AUDIT` | Full phased audit: recon → coverage-led hunting → adversarial validation → `findings.json` → report. Also scoped audits ("audit this PR"). |
-| `02-LLM-CODE-PITFALLS` | The typical failures of AI-generated code: secrets, auth only in the UI, IDOR, Supabase/Firebase rules, injection, LLM tool loops, hallucinated packages… |
+| `02-LLM-CODE-PITFALLS` | The typical failures of AI-generated code: secrets, auth only in the UI, IDOR, Supabase/Firebase rules, injection, LLM tool loops, hallucinated packages. Also what comes from outside: URLs the user chose (SSRF), webhooks, uploads, OAuth, CSP and Trusted Types, and slow-connection floods. |
 | `03-HONEYTOKENS` | Passive bait (e.g. `password.txt` with a fake AWS key from [Canarytokens](https://canarytokens.org)) that alerts you when someone, or a hijacked agent, tries to use it. |
 | `04-AGENT-DEFENSE` | Protects the repository against hidden instructions aimed at agents; rules for `AGENTS.md`/`CLAUDE.md`; permissions and sandboxing. |
 | `05-RELEASE-SUPPLY-CHAIN` | Secret scanning, dependency hygiene, which flaw to patch first (KEV and EPSS), release checklist, and a terms-of-use clause against copying, reverse engineering and scraping. |
-| `06-PR-GATES` | PR quality gates in three tiers (free starter → enterprise with SonarQube/Wiz): merge blocking, authorization tests, SAST, coverage on sensitive code, RLS guard, DAST, security acceptance criteria for a QA agent, and protecting CI itself from agents. |
+| `06-PR-GATES` | PR quality gates in three tiers (free starter → enterprise with SonarQube/Wiz): merge blocking, authorization tests, SAST, coverage on sensitive code, RLS guard, DAST, security acceptance criteria for a QA agent, and protecting CI itself: agents, cloud login, caches and runners. |
 | `07-DEPLOY-GATE` | **Blocks the deploy** instead of listing warnings: `ship-gate.cjs` (one file, zero dependencies) fails on exposed secrets, open Supabase/Firebase rules, auth or LLM endpoints without rate limiting, and unhandled critical findings. Conscious exceptions go in an expiring waiver file. |
 | `08-GAMES` | Games in any engine: what the server must decide, remote calls, rankings, in-game purchases, saves and mods that run code. |
 | `09-MOBILE` | Android, iOS, Flutter and React Native: what the package exposes, data on the device, deep links, WebView, network, login, over-the-air updates. |
@@ -196,9 +198,11 @@ Esta é uma tradução; a [versão em inglês](#english) é a de referência.
 
 Apps feitos com IA saem rápido e quase sempre com os mesmos buracos: chaves de API no
 front-end, rotas sem login, bancos de dados sem regras de acesso. Esta skill
-ensina o seu agente de código a encontrar e corrigir esses problemas, a detectar invasores com
-honeytokens passivos e a defender o próprio repositório contra prompt
-injection.
+ensina o seu agente de código a encontrar e corrigir esses problemas, a barrar o deploy
+quando há achados críticos, a decidir qual dependência vulnerável atualizar
+primeiro, a detectar invasores com honeytokens passivos e a defender o próprio
+repositório contra prompt injection. Jogos, apps mobile e backends em outras linguagens
+têm cada um a sua checklist.
 
 **Por que "J.A.S.O.N."?** O nome vem do autor, Jason, e cada letra é uma parte
 da skill:
@@ -206,7 +210,7 @@ da skill:
 | Letra | Significa | Módulos |
 |---|---|---|
 | **J**ust | "simples assim" | — |
-| **A**udit | encontrar as falhas | checagem pré-deploy, `01`, `02` |
+| **A**udit | encontrar as falhas | checagem pré-deploy, `01`, `02` e, por tipo, `08`, `09`, `10` |
 | **S**ecure | impedir que voltem, barrar o deploy | `04`, `05`, `06`, `07` |
 | **O**bserve | vigiar com iscas | `03` (honeytokens) |
 | **N**otify | avisar quem precisa | alertas e o relatório |
@@ -217,11 +221,11 @@ da skill:
 |---|---|
 | **Pre-deploy check** (checagem pré-deploy) | Revisão antes do primeiro deploy (e de todos os seguintes), olhando o app como um atacante olharia, mais o ship-gate determinístico. Somente leitura. |
 | `01-AUDIT` | Auditoria completa em fases: reconhecimento → caça guiada por cobertura → validação adversarial → `findings.json` → relatório. Também faz auditorias com escopo definido ("audite este PR"). |
-| `02-LLM-CODE-PITFALLS` | As falhas típicas de código gerado por IA: segredos expostos, autenticação só na UI, IDOR, regras do Supabase/Firebase, injection, loops de ferramentas do LLM, pacotes alucinados… |
+| `02-LLM-CODE-PITFALLS` | As falhas típicas de código gerado por IA: segredos expostos, autenticação só na UI, IDOR, regras do Supabase/Firebase, injection, loops de ferramentas do LLM, pacotes alucinados. Também o que vem de fora: URLs escolhidas pelo usuário (SSRF), webhooks, uploads, OAuth, CSP e Trusted Types, e ataques de conexões lentas. |
 | `03-HONEYTOKENS` | Iscas passivas (por exemplo, um `password.txt` com uma chave AWS falsa do [Canarytokens](https://canarytokens.org)) que te avisam quando alguém, ou um agente sequestrado, tenta usá-las. |
 | `04-AGENT-DEFENSE` | Protege o repositório contra instruções escondidas direcionadas a agentes; regras para `AGENTS.md`/`CLAUDE.md`; permissões e sandboxing. |
 | `05-RELEASE-SUPPLY-CHAIN` | Secret scanning, higiene de dependências, qual falha corrigir primeiro (KEV e EPSS), checklist de release e uma cláusula para os termos de uso contra cópia, engenharia reversa e raspagem. |
-| `06-PR-GATES` | Quality gates de PR em três níveis (do inicial gratuito ao enterprise com SonarQube/Wiz): bloqueio de merge, testes de autorização, SAST, cobertura em código sensível, guarda de RLS, DAST, critérios de aceite de segurança para um agente de QA e proteção do próprio CI contra agentes. |
+| `06-PR-GATES` | Quality gates de PR em três níveis (do inicial gratuito ao enterprise com SonarQube/Wiz): bloqueio de merge, testes de autorização, SAST, cobertura em código sensível, guarda de RLS, DAST, critérios de aceite de segurança para um agente de QA e proteção do próprio CI: agentes, login na nuvem, caches e runners. |
 | `07-DEPLOY-GATE` | **Barra o deploy** em vez de listar avisos: o `ship-gate.cjs` (um arquivo, zero dependências) falha com segredos expostos, regras abertas no Supabase/Firebase, endpoints de auth ou LLM sem rate limit e achados críticos não resolvidos. Exceções conscientes vão num arquivo de waivers com data de validade. |
 | `08-GAMES` | Jogos em qualquer engine: o que o servidor precisa decidir, chamadas remotas, rankings, compras no jogo, saves e mods que executam código. |
 | `09-MOBILE` | Android, iOS, Flutter e React Native: o que o pacote expõe, dados no aparelho, deep links, WebView, rede, login, atualizações OTA. |
@@ -377,8 +381,11 @@ Esta es una traducción; la [versión en inglés](#english) es la de referencia.
 
 Las apps construidas con IA salen rápido y casi siempre con los mismos huecos: claves
 de API en el front-end, rutas sin login, bases de datos sin reglas de acceso. Esta skill
-le enseña a tu agente de programación a encontrarlos y corregirlos, a detectar intrusos con
-honeytokens pasivos y a defender el propio repositorio contra prompt injection.
+le enseña a tu agente de programación a encontrarlos y corregirlos, a frenar el deploy
+ante hallazgos críticos, a decidir qué dependencia vulnerable actualizar
+primero, a detectar intrusos con honeytokens pasivos y a defender el propio repositorio
+contra prompt injection. Los juegos, las apps móviles y los backends en otros lenguajes
+tienen cada uno su propia checklist.
 
 **¿Por qué "J.A.S.O.N."?** El nombre viene de su autor, Jason, y cada letra es
 una parte de la skill:
@@ -386,7 +393,7 @@ una parte de la skill:
 | Letra | Significa | Módulos |
 |---|---|---|
 | **J**ust | "así de simple" | — |
-| **A**udit | encontrar los huecos | revisión previa al deploy, `01`, `02` |
+| **A**udit | encontrar los huecos | revisión previa al deploy, `01`, `02` y, por tipo, `08`, `09`, `10` |
 | **S**ecure | evitar que vuelvan, frenar el deploy | `04`, `05`, `06`, `07` |
 | **O**bserve | vigilar con señuelos | `03` (honeytokens) |
 | **N**otify | avisar a quien corresponde | alertas y el informe |
@@ -397,11 +404,11 @@ una parte de la skill:
 |---|---|
 | **Pre-deploy check** (revisión previa al deploy) | Revisión antes del primer deploy (y de cada deploy siguiente) que mira la app como lo haría un atacante, más el ship-gate determinista. Solo lectura. |
 | `01-AUDIT` | Auditoría completa por fases: reconocimiento → búsqueda guiada por cobertura → validación adversarial → `findings.json` → informe. También auditorías acotadas ("audita este PR"). |
-| `02-LLM-CODE-PITFALLS` | Las fallas típicas del código generado por IA: secretos, autenticación solo en la interfaz, IDOR, reglas de Supabase/Firebase, inyección, bucles de herramientas del LLM, paquetes alucinados… |
+| `02-LLM-CODE-PITFALLS` | Las fallas típicas del código generado por IA: secretos, autenticación solo en la interfaz, IDOR, reglas de Supabase/Firebase, inyección, bucles de herramientas del LLM, paquetes alucinados. También lo que llega de fuera: URLs elegidas por el usuario (SSRF), webhooks, archivos subidos, OAuth, CSP y Trusted Types, y ataques de conexiones lentas. |
 | `03-HONEYTOKENS` | Señuelos pasivos (p. ej., `password.txt` con una clave falsa de AWS de [Canarytokens](https://canarytokens.org)) que te alertan cuando alguien, o un agente secuestrado, intenta usarlos. |
 | `04-AGENT-DEFENSE` | Protege el repositorio contra instrucciones ocultas dirigidas a agentes; reglas para `AGENTS.md`/`CLAUDE.md`; permisos y sandboxing. |
 | `05-RELEASE-SUPPLY-CHAIN` | Escaneo de secretos, higiene de dependencias, qué fallo corregir primero (KEV y EPSS), checklist de lanzamiento y una cláusula para los términos de uso contra la copia, la ingeniería inversa y el scraping. |
-| `06-PR-GATES` | Quality gates de PR en tres niveles (inicial gratuito → enterprise con SonarQube/Wiz): bloqueo de merge, pruebas de autorización, SAST, cobertura en código sensible, guardia de RLS, DAST, criterios de aceptación de seguridad para un agente de QA y protección del propio CI frente a agentes. |
+| `06-PR-GATES` | Quality gates de PR en tres niveles (inicial gratuito → enterprise con SonarQube/Wiz): bloqueo de merge, pruebas de autorización, SAST, cobertura en código sensible, guardia de RLS, DAST, criterios de aceptación de seguridad para un agente de QA y protección del propio CI: agentes, acceso a la nube, cachés y runners. |
 | `07-DEPLOY-GATE` | **Frena el deploy** en lugar de listar avisos: `ship-gate.cjs` (un archivo, cero dependencias) falla con secretos expuestos, reglas abiertas en Supabase/Firebase, endpoints de auth o LLM sin rate limit y hallazgos críticos sin resolver. Las excepciones conscientes van en un archivo de waivers con fecha de vencimiento. |
 | `08-GAMES` | Juegos en cualquier motor: lo que el servidor debe decidir, llamadas remotas, rankings, compras en el juego, partidas guardadas y mods que ejecutan código. |
 | `09-MOBILE` | Android, iOS, Flutter y React Native: lo que expone el paquete, datos en el dispositivo, deep links, WebView, red, login, actualizaciones OTA. |
